@@ -675,4 +675,126 @@ describe("ItineraryPdfDocument uniform text sizes", () => {
     expect(fbLink).toBeTruthy();
     expect(fbLink.href).toContain("facebook.com/customtravelspage");
   });
+
+  it("displays extra bed in room details and traveler specifications when children count is 1 or more", () => {
+    const dataWithChild = {
+      ...sampleData,
+      adults: "2",
+      children: "1",
+      rooms: "1",
+    };
+
+    const { container } = render(
+      <ItineraryPdfDocument
+        data={dataWithChild}
+        user={{
+          id: 1,
+          email: "agent@example.com",
+          company_name: "Holidays Bindas",
+        }}
+      />
+    );
+
+    // Traveler spec check
+    expect(container.textContent).toContain("1 Room · 1 Extra Bed");
+
+    // Room details check in Confirmed Accommodation section
+    expect(container.textContent).toContain("+1 Extra Bed");
+  });
+
+  it("uses available bottom space on Page 2 to fit Day 5 when Page 1 ends with transport", () => {
+    const kashmirSixDays = [
+      {
+        ...makeDay(1, "Arrival in Srinagar - Local Sightseeing", [
+          "Arrival at Srinagar Airport / Railway Station.",
+          "Visit the famous Mughal Gardens, such as Nishat Bagh, Shalimar Bagh,",
+          "Chashme Shahi and Pari Mahal.",
+          "Enjoy the beautiful surroundings of Dal Lake.",
+          "Return to the hotel for dinner and overnight stay in Srinagar.",
+        ]),
+        highlights: [],
+      },
+      {
+        ...makeDay(2, "Srinagar - Excursion to Sonamarg", [
+          "After breakfast, proceed for a full-day excursion to Sonamarg, also known as the Meadow of Gold.",
+          "Enjoy the breathtaking views of snow-capped mountains, beautiful valleys and scenic landscapes.",
+          "Explore the famous attractions of Sonamarg.",
+          "In the evening, return to Srinagar.",
+          "Dinner and overnight stay at the same Srinagar hotel.",
+        ]),
+        highlights: [],
+      },
+      {
+        ...makeDay(3, "Srinagar - Gulmarg Transfer & Sightseeing", [
+          "After breakfast, check out from the Srinagar hotel.",
+          "Proceed towards Gulmarg, the famous Meadow of Flowers.",
+          "On arrival, check in to the Gulmarg hotel.",
+          "Enjoy local sightseeing, including Drung Waterfall and other nearby attractions.",
+          "Dinner and overnight stay in Gulmarg.",
+        ]),
+        highlights: [],
+      },
+      {
+        ...makeDay(4, "Gulmarg - Pahalgam", [
+          "After breakfast, check out from the hotel.",
+          "Enjoy the famous Gulmarg Gondola Cable Car Ride (Phase 1 / Phase 2, subject to booking and availability).",
+          "Explore the beautiful surroundings of Gulmarg.",
+          "Later, proceed towards Pahalgam, the Valley of Shepherds.",
+          "On arrival, check in to the hotel.",
+          "Dinner and overnight stay in Pahalgam.",
+        ]),
+        highlights: [],
+      },
+      {
+        ...makeDay(5, "Pahalgam Local Sightseeing - Srinagar", [
+          "After breakfast, explore Aru Valley, Betaab Valley and Chandanwari.",
+          "Enjoy scenic river views and lush green pine forests in Pahalgam.",
+          "Later drive back towards Srinagar and check in to the hotel or houseboat.",
+          "Evening leisure walk along Boulevard Road near Dal Lake.",
+          "Dinner and overnight stay in Srinagar.",
+        ]),
+        highlights: [],
+      },
+      {
+        ...makeDay(6, "Srinagar Departure", [
+          "After breakfast, check out from the hotel.",
+          "Transfer to Srinagar Airport for your onward journey.",
+        ]),
+        highlights: [],
+      },
+    ];
+
+    const threeHotels = [
+      { ...sampleData.hotels[0], nights: 2 },
+      { ...sampleData.hotels[1], hotelName: "Gulmarg Resort", location: "Gulmarg", nights: 1 },
+      { ...sampleData.hotels[1], hotelName: "Pahalgam Pine", location: "Pahalgam", nights: 2 },
+    ];
+
+    const pages = planContentPages({
+      activeDays: kashmirSixDays,
+      activeHotels: threeHotels,
+      activeTransports: [
+        {
+          vehicleType: "Maruti Ertiga",
+          pickupTime: "10:00 AM",
+          route: "All Transfers",
+          inclusions: ["Driver Allowance", "Tolls & State Taxes", "Fuel Charges", "Parking Fees"],
+          vehiclesCount: 1,
+        },
+      ],
+      activeActivities: [],
+      effectiveInclusions: sampleData.inclusions,
+      effectiveExclusions: sampleData.exclusions,
+      hasPaymentDetails: true,
+      clientNotes: sampleData.clientNotes,
+    });
+
+    // Page 1 has hotels + transport
+    expect(pages[0].hotels?.list.length).toBe(3);
+    expect(pages[0].transports?.list.length).toBe(1);
+
+    // Page 2 must fit Days 1 through 5 instead of leaving Day 5 space empty at the bottom
+    expect(pages[1].days?.list.map((d) => d.day)).toEqual([1, 2, 3, 4, 5]);
+    expect(pages[2].days?.list.map((d) => d.day)).toEqual([6]);
+  });
 });

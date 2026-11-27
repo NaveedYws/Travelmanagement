@@ -50,6 +50,7 @@ import {
   Ticket,
   UserCheck,
   ArrowRight,
+  Bed,
 } from "lucide-react";
 import {
   DetailedItineraryDay,
@@ -160,12 +161,20 @@ const createQuotationRef = () => {
 const formatDisplayDate = (timestamp = Date.now()) =>
   new Date(timestamp).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 
+export interface ItineraryPrefillData {
+  clientName?: string;
+  clientEmail?: string;
+  clientPhone?: string;
+  clientAddress?: string;
+}
+
 export interface ItineraryMakerProps {
   trigger?: React.ReactNode;
   className?: string;
   isOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
   initialQuotation?: SavedQuotation | null;
+  initialPrefill?: ItineraryPrefillData | null;
 }
 
 export function ItineraryMaker({
@@ -174,6 +183,7 @@ export function ItineraryMaker({
   isOpen: controlledIsOpen,
   onOpenChange,
   initialQuotation,
+  initialPrefill,
 }: ItineraryMakerProps = {}) {
   const { user } = useAuth();
   const [internalOpen, setInternalOpen] = useState(false);
@@ -370,6 +380,8 @@ export function ItineraryMaker({
     starRating: "3 Star",
     nights: 1,
     rooms: 1,
+    extraBed: 0,
+    extraBedRate: 0,
     ratePerNight: 0,
     price: 0,
     amenities: "",
@@ -755,8 +767,15 @@ export function ItineraryMaker({
   useEffect(() => {
     if (isOpen && initialQuotation) {
       loadQuotation(initialQuotation);
+    } else if (isOpen && initialPrefill) {
+      resetForm();
+      if (initialPrefill.clientName) setClientName(initialPrefill.clientName);
+      if (initialPrefill.clientEmail) setClientEmail(initialPrefill.clientEmail);
+      if (initialPrefill.clientPhone) setClientPhone(initialPrefill.clientPhone);
+      if (initialPrefill.clientAddress) setClientAddress(initialPrefill.clientAddress);
+      setSectionsOpen((prev) => ({ ...prev, customer: true }));
     }
-  }, [isOpen, initialQuotation]);
+  }, [isOpen, initialQuotation, initialPrefill]);
 
   // Auto-fit preview zoom based on device screen width
   useEffect(() => {
@@ -1088,13 +1107,27 @@ export function ItineraryMaker({
     return diff > 0 ? diff : 1;
   };
 
+  const calculateHotelAutoCost = (
+    rate: number,
+    nights: number,
+    rooms: number,
+    extraBeds: number = 0,
+    extraBedRate: number = 0
+  ): number => {
+    const roomCost = (rate || 0) * (nights || 1) * (rooms || 1);
+    const bedCost = (extraBedRate || 0) > 0 ? (extraBedRate || 0) * (nights || 1) * (extraBeds || 0) : 0;
+    return Math.max(0, roomCost + bedCost);
+  };
+
   const handleHotelDateChange = (field: 'checkIn' | 'checkOut', value: string) => {
     const updatedIn = field === 'checkIn' ? value : hotelForm.checkIn;
     const updatedOut = field === 'checkOut' ? value : hotelForm.checkOut;
     const n = calculateHotelNights(updatedIn, updatedOut);
     const r = hotelForm.rooms || 1;
     const rate = hotelForm.ratePerNight || 0;
-    const newPrice = rate > 0 ? rate * n * r : hotelForm.price;
+    const eb = hotelForm.extraBed !== undefined ? hotelForm.extraBed : (parseInt(children) >= 1 ? 1 : 0);
+    const ebRate = hotelForm.extraBedRate || 0;
+    const newPrice = (rate > 0 || ebRate > 0) ? calculateHotelAutoCost(rate, n, r, eb, ebRate) : hotelForm.price;
 
     setHotelForm({
       ...hotelForm,
@@ -1108,7 +1141,9 @@ export function ItineraryMaker({
     const validN = Math.max(1, nights);
     const r = hotelForm.rooms || 1;
     const rate = hotelForm.ratePerNight || 0;
-    const newPrice = rate > 0 ? rate * validN * r : hotelForm.price;
+    const eb = hotelForm.extraBed !== undefined ? hotelForm.extraBed : (parseInt(children) >= 1 ? 1 : 0);
+    const ebRate = hotelForm.extraBedRate || 0;
+    const newPrice = (rate > 0 || ebRate > 0) ? calculateHotelAutoCost(rate, validN, r, eb, ebRate) : hotelForm.price;
 
     setHotelForm({
       ...hotelForm,
@@ -1121,7 +1156,9 @@ export function ItineraryMaker({
     const validR = Math.max(1, rooms);
     const n = hotelForm.nights || 1;
     const rate = hotelForm.ratePerNight || 0;
-    const newPrice = rate > 0 ? rate * n * validR : hotelForm.price;
+    const eb = hotelForm.extraBed !== undefined ? hotelForm.extraBed : (parseInt(children) >= 1 ? 1 : 0);
+    const ebRate = hotelForm.extraBedRate || 0;
+    const newPrice = (rate > 0 || ebRate > 0) ? calculateHotelAutoCost(rate, n, validR, eb, ebRate) : hotelForm.price;
 
     setHotelForm({
       ...hotelForm,
@@ -1133,11 +1170,43 @@ export function ItineraryMaker({
   const handleHotelRateChange = (rate: number) => {
     const n = hotelForm.nights || 1;
     const r = hotelForm.rooms || 1;
-    const newPrice = Math.max(0, rate * n * r);
+    const eb = hotelForm.extraBed !== undefined ? hotelForm.extraBed : (parseInt(children) >= 1 ? 1 : 0);
+    const ebRate = hotelForm.extraBedRate || 0;
+    const newPrice = calculateHotelAutoCost(rate, n, r, eb, ebRate);
 
     setHotelForm({
       ...hotelForm,
       ratePerNight: rate,
+      price: newPrice,
+    });
+  };
+
+  const handleHotelExtraBedChange = (extraBeds: number) => {
+    const validEB = Math.max(0, extraBeds);
+    const n = hotelForm.nights || 1;
+    const r = hotelForm.rooms || 1;
+    const rate = hotelForm.ratePerNight || 0;
+    const ebRate = hotelForm.extraBedRate || 0;
+    const newPrice = calculateHotelAutoCost(rate, n, r, validEB, ebRate);
+
+    setHotelForm({
+      ...hotelForm,
+      extraBed: validEB,
+      price: (rate > 0 || ebRate > 0) ? newPrice : hotelForm.price,
+    });
+  };
+
+  const handleHotelExtraBedRateChange = (ebRate: number) => {
+    const validRate = Math.max(0, ebRate);
+    const n = hotelForm.nights || 1;
+    const r = hotelForm.rooms || 1;
+    const rate = hotelForm.ratePerNight || 0;
+    const eb = hotelForm.extraBed !== undefined ? hotelForm.extraBed : (parseInt(children) >= 1 ? 1 : 0);
+    const newPrice = calculateHotelAutoCost(rate, n, r, eb, validRate);
+
+    setHotelForm({
+      ...hotelForm,
+      extraBedRate: validRate,
       price: newPrice,
     });
   };
@@ -1182,7 +1251,9 @@ export function ItineraryMaker({
     const rate = matched.defaultRatePerNight || hotelForm.ratePerNight || 0;
     const n = hotelForm.nights || 1;
     const r = hotelForm.rooms || 1;
-    const autoPrice = rate > 0 ? rate * n * r : hotelForm.price;
+    const eb = hotelForm.extraBed !== undefined ? hotelForm.extraBed : (parseInt(children) >= 1 ? 1 : 0);
+    const ebRate = hotelForm.extraBedRate || 0;
+    const autoPrice = (rate > 0 || ebRate > 0) ? calculateHotelAutoCost(rate, n, r, eb, ebRate) : hotelForm.price;
 
     setHotelForm((prev) => ({
       ...prev,
@@ -1208,12 +1279,17 @@ export function ItineraryMaker({
     const n = hotelForm.nights || calculateHotelNights(hotelForm.checkIn, hotelForm.checkOut);
     const r = hotelForm.rooms || 1;
     const rate = hotelForm.ratePerNight || 0;
-    const finalPrice = hotelForm.price !== undefined && hotelForm.price > 0 ? hotelForm.price : (rate * n * r);
+    const eb = hotelForm.extraBed !== undefined ? hotelForm.extraBed : (parseInt(children) >= 1 ? 1 : 0);
+    const ebRate = hotelForm.extraBedRate || 0;
+    const autoCost = calculateHotelAutoCost(rate, n, r, eb, ebRate);
+    const finalPrice = hotelForm.price !== undefined && hotelForm.price > 0 ? hotelForm.price : autoCost;
 
     const savedHotel: ItineraryHotel = {
       ...hotelForm,
       nights: n,
       rooms: r,
+      extraBed: eb,
+      extraBedRate: ebRate,
       ratePerNight: rate,
       price: finalPrice,
     };
@@ -1239,6 +1315,8 @@ export function ItineraryMaker({
       starRating: "3 Star",
       nights: 1,
       rooms: 1,
+      extraBed: parseInt(children) >= 1 ? 1 : 0,
+      extraBedRate: 0,
       ratePerNight: 0,
       price: 0,
       amenities: "",
@@ -1251,6 +1329,8 @@ export function ItineraryMaker({
     const h = hotels[idx];
     const n = h.nights || calculateHotelNights(h.checkIn, h.checkOut);
     const r = h.rooms || 1;
+    const eb = h.extraBed !== undefined ? h.extraBed : (parseInt(children) >= 1 ? 1 : 0);
+    const ebRate = h.extraBedRate || 0;
     const rate = h.ratePerNight || (h.price ? Math.round(h.price / (n * r)) : 0);
     const matched = savedHotels.find((sh) => sh.name.toLowerCase() === h.hotelName.toLowerCase());
     setSelectedSavedHotelId(matched ? matched.id : "");
@@ -1258,8 +1338,10 @@ export function ItineraryMaker({
       ...h,
       nights: n,
       rooms: r,
+      extraBed: eb,
+      extraBedRate: ebRate,
       ratePerNight: rate,
-      price: h.price || (rate * n * r),
+      price: h.price || calculateHotelAutoCost(rate, n, r, eb, ebRate),
       imageUrl: h.imageUrl || "",
     });
     setSectionsOpen((p) => ({ ...p, hotels: true }));
@@ -1398,6 +1480,7 @@ export function ItineraryMaker({
       children,
       infants,
       rooms: roomsCount,
+      extraBed: parseInt(children) >= 1 ? 1 : undefined,
       mealPlan,
       theme,
       colorTheme: selectedTheme,
@@ -1625,6 +1708,12 @@ export function ItineraryMaker({
       const totalPages = pages.length;
       const pdf = new jsPDF({ orientation: "p", unit: "mm", format: "a4", compress: true });
 
+      // Ensure web fonts are completely resolved before rasterizing
+      if (typeof document !== "undefined" && document.fonts && document.fonts.ready) {
+        await document.fonts.ready;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 80));
+
       // 2. High-speed concurrent rendering (render in chunks of 3 for multi-core parallelism)
       const BATCH_SIZE = 3;
       const renderedCanvases: { index: number; dataUrl: string }[] = [];
@@ -1652,6 +1741,23 @@ export function ItineraryMaker({
               removeContainer: true,
               imageTimeout: 3000,
               onclone: (_clonedDoc, clonedElem) => {
+                // 1. Ensure cloned document inherits stylesheets and Google Fonts
+                if (_clonedDoc.head) {
+                  const fontStyles = document.querySelectorAll<HTMLLinkElement | HTMLStyleElement>(
+                    'link[rel="stylesheet"], link[rel="preconnect"], style'
+                  );
+                  fontStyles.forEach((node) => {
+                    if (node.tagName === "LINK") {
+                      const href = (node as HTMLLinkElement).getAttribute("href");
+                      if (href && !_clonedDoc.head.querySelector(`link[href="${href}"]`)) {
+                        _clonedDoc.head.appendChild(node.cloneNode(true));
+                      }
+                    } else if (node.tagName === "STYLE") {
+                      _clonedDoc.head.appendChild(node.cloneNode(true));
+                    }
+                  });
+                }
+
                 clonedElem.style.width = "794px";
                 clonedElem.style.minWidth = "794px";
                 clonedElem.style.maxWidth = "794px";
@@ -1665,9 +1771,35 @@ export function ItineraryMaker({
                 clonedElem.style.transform = "none";
                 clonedElem.style.letterSpacing = "normal";
 
+                // 2. Fix footer elements: prevent upward baseline shift from clipping top of text
+                const footers = clonedElem.querySelectorAll<HTMLElement>("[data-pdf-footer], .h-7");
+                footers.forEach((footer) => {
+                  footer.style.height = "32px";
+                  footer.style.minHeight = "32px";
+                  footer.style.maxHeight = "32px";
+                  footer.style.display = "flex";
+                  footer.style.alignItems = "center";
+                  footer.style.overflow = "visible";
+                  footer.style.paddingTop = "1px";
+                  footer.querySelectorAll<HTMLElement>("*").forEach((child) => {
+                    child.style.overflow = "visible";
+                    child.style.lineHeight = "1.4";
+                  });
+                });
+
+                // 3. Fix tight line-height and overflow clipping on badges & text across the page
                 clonedElem.querySelectorAll<HTMLElement>("*").forEach((el) => {
                   el.style.letterSpacing = "normal";
                   el.style.opacity = "1";
+
+                  const comp = window.getComputedStyle(el);
+                  const lh = comp.lineHeight;
+                  const fs = parseFloat(comp.fontSize) || 12;
+                  const parsedLh = parseFloat(lh);
+                  if (lh === "normal" || (!isNaN(parsedLh) && parsedLh < fs * 1.25)) {
+                    el.style.lineHeight = "1.35";
+                  }
+
                   if (el.classList.contains("truncate")) {
                     el.style.textOverflow = "clip";
                     el.style.overflow = "visible";
@@ -1679,7 +1811,7 @@ export function ItineraryMaker({
 
             return {
               index: pageIndex,
-              dataUrl: canvas.toDataURL("image/jpeg", 0.92),
+              dataUrl: canvas.toDataURL("image/jpeg", 0.96),
             };
           })
         );
@@ -1781,7 +1913,7 @@ Thank you for choosing ${user?.company_name || "us"}!`;
   };
 
   const handleOpenFromTrigger = () => {
-    if (!initialQuotation && isSaved) {
+    if (!initialQuotation && !initialPrefill && isSaved) {
       resetForm();
     }
     setIsOpen(true);
@@ -2143,6 +2275,17 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                             <option value="CPAI (Breakfast + Taxes)" />
                           </datalist>
                         </div>
+                        {parseInt(children) >= 1 && (
+                          <div className="sm:col-span-2 lg:col-span-5 flex items-center gap-2 mt-1 px-3 py-2 rounded-lg bg-amber-50/90 border border-amber-200 text-xs text-amber-900">
+                            <Bed className="w-4 h-4 text-amber-700 shrink-0" />
+                            <div className="flex-1">
+                              <span className="font-bold">Child Extra Bed Active: </span>
+                              <span>
+                                {children} child detected. Extra Bed is automatically provisioned for hotel stays.
+                              </span>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     ) : (
                       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 text-xs">
@@ -2167,6 +2310,12 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                                 : roomsCount
                               : "1 Room"}
                           </span>
+                          {parseInt(children) >= 1 && (
+                            <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100/90 text-amber-900 border border-amber-200">
+                              <Bed className="w-3 h-3 text-amber-700" />
+                              +{Math.max(1, parseInt(children) || 1)} Extra Bed
+                            </span>
+                          )}
                         </div>
                         <div>
                           <span className="text-slate-400 block font-medium">Meal Plan</span>
@@ -2978,7 +3127,18 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                           />
                         </div>
                         <div className="space-y-1">
-                          <Label className="text-[10px] font-bold text-slate-500 uppercase">No. of Rooms</Label>
+                          <div className="flex items-center justify-between">
+                            <Label className="text-[10px] font-bold text-slate-500 uppercase">No. of Rooms</Label>
+                            {parseInt(children) < 1 && (hotelForm.extraBed || 0) === 0 && (
+                              <button
+                                type="button"
+                                onClick={() => handleHotelExtraBedChange(1)}
+                                className="text-[10px] text-amber-700 hover:text-amber-800 font-semibold"
+                              >
+                                + Extra Bed
+                              </button>
+                            )}
+                          </div>
                           <Input
                             type="number"
                             min="1"
@@ -3000,20 +3160,107 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                         </div>
                       </div>
 
+                      {/* Extra Bed Row: shown automatically if children count >= 1 or extra bed > 0 */}
+                      {(parseInt(children) >= 1 || (hotelForm.extraBed || 0) > 0) && (
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-2.5 rounded-lg bg-amber-50/80 border border-amber-200">
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-8 h-8 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center shrink-0 border border-amber-200">
+                              <Bed className="w-4 h-4 text-amber-700" />
+                            </div>
+                            <div>
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-xs font-bold text-amber-950">Child Extra Bed</span>
+                                {parseInt(children) >= 1 && (
+                                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-200/80 text-amber-900 border border-amber-300">
+                                    {children} Child{parseInt(children) > 1 ? "ren" : ""}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[10.5px] text-amber-800/90">
+                                {hotelForm.extraBedRate && hotelForm.extraBedRate > 0
+                                  ? `Extra bed charged at ₹${hotelForm.extraBedRate.toLocaleString("en-IN")}/night`
+                                  : "Extra bed included with room (complimentary unless rate added)"}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-3">
+                            <div className="space-y-1 w-28">
+                              <Label className="text-[10px] font-bold text-amber-900 uppercase">Extra Bed(s)</Label>
+                              <Input
+                                type="number"
+                                min="0"
+                                value={hotelForm.extraBed !== undefined ? hotelForm.extraBed : (parseInt(children) >= 1 ? 1 : 0)}
+                                onChange={(e) => handleHotelExtraBedChange(parseInt(e.target.value) || 0)}
+                                className="h-8 text-xs font-bold bg-white border-amber-300 text-amber-950 focus:border-amber-500"
+                              />
+                            </div>
+                            <div className="space-y-1 w-36">
+                              <Label className="text-[10px] font-bold text-amber-900 uppercase">Bed Rate / Day (₹)</Label>
+                              <Input
+                                type="number"
+                                min="0"
+                                placeholder="0 (Included)"
+                                value={hotelForm.extraBedRate || ""}
+                                onChange={(e) => handleHotelExtraBedRateChange(parseFloat(e.target.value) || 0)}
+                                className="h-8 text-xs font-bold bg-white border-amber-300 text-amber-950 placeholder:text-amber-700/50 focus:border-amber-500"
+                              />
+                            </div>
+                            {parseInt(children) < 1 && (
+                              <button
+                                type="button"
+                                onClick={() => handleHotelExtraBedChange(0)}
+                                className="p-1 text-slate-400 hover:text-rose-600 mt-4"
+                                title="Remove Extra Bed"
+                              >
+                                <X className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
                       {/* Auto Calculation Result Bar */}
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2.5 border-t border-slate-100 bg-slate-50/60 -mx-3.5 -mb-3.5 p-3 rounded-b-xl">
-                        <div className="text-xs text-slate-600 flex items-center gap-1.5 flex-wrap">
-                          <span className="font-semibold text-slate-500">Auto Calc:</span>
-                          <span className="font-bold text-blue-700">₹{(hotelForm.ratePerNight || 0).toLocaleString("en-IN")}</span>
-                          <span>×</span>
-                          <span className="font-semibold text-slate-700">{hotelForm.nights || 1} Night(s)</span>
-                          <span>×</span>
-                          <span className="font-semibold text-slate-700">{hotelForm.rooms || 1} Room(s)</span>
-                          <span>=</span>
-                          <span className="font-black text-teal-800">
-                            ₹{(((hotelForm.ratePerNight || 0) * (hotelForm.nights || 1) * (hotelForm.rooms || 1))).toLocaleString("en-IN")}
-                          </span>
-                        </div>
+                        {(() => {
+                          const effectiveEB = hotelForm.extraBed !== undefined ? hotelForm.extraBed : (parseInt(children) >= 1 ? 1 : 0);
+                          const effectiveEBRate = hotelForm.extraBedRate || 0;
+                          const autoTotal = calculateHotelAutoCost(
+                            hotelForm.ratePerNight || 0,
+                            hotelForm.nights || 1,
+                            hotelForm.rooms || 1,
+                            effectiveEB,
+                            effectiveEBRate
+                          );
+
+                          return (
+                            <div className="text-xs text-slate-600 flex items-center gap-1.5 flex-wrap">
+                              <span className="font-semibold text-slate-500">Auto Calc:</span>
+                              <span className="font-bold text-blue-700">₹{(hotelForm.ratePerNight || 0).toLocaleString("en-IN")}</span>
+                              <span>×</span>
+                              <span className="font-semibold text-slate-700">{hotelForm.nights || 1} Night(s)</span>
+                              <span>×</span>
+                              <span className="font-semibold text-slate-700">{hotelForm.rooms || 1} Room(s)</span>
+                              {effectiveEB > 0 && (
+                                <>
+                                  <span>+</span>
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-100/90 text-amber-900 font-bold text-[11px] border border-amber-200">
+                                    <Bed className="w-3 h-3 text-amber-700" />
+                                    {effectiveEBRate > 0 ? (
+                                      `₹${effectiveEBRate.toLocaleString("en-IN")} × ${hotelForm.nights || 1}N × ${effectiveEB} Bed`
+                                    ) : (
+                                      `${effectiveEB} Extra Bed (Included)`
+                                    )}
+                                  </span>
+                                </>
+                              )}
+                              <span>=</span>
+                              <span className="font-black text-teal-800">
+                                ₹{autoTotal.toLocaleString("en-IN")}
+                              </span>
+                            </div>
+                          );
+                        })()}
 
                         <div className="flex items-center gap-2 shrink-0">
                           <Label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
@@ -3139,6 +3386,13 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                                     {h.checkIn || "—"} to {h.checkOut || "—"} ({h.nights || 1} Nights)
                                   </span>
                                   <span className="px-2 py-0.5 rounded bg-slate-100 font-medium">{h.rooms || 1} Room(s)</span>
+                                  {(h.extraBed !== undefined ? h.extraBed > 0 : parseInt(children) >= 1) && (
+                                    <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 font-semibold border border-amber-200 inline-flex items-center gap-1">
+                                      <Bed className="w-3 h-3 text-amber-700" />
+                                      +{h.extraBed ?? (parseInt(children) >= 1 ? 1 : 0)} Extra Bed
+                                      {h.extraBedRate && h.extraBedRate > 0 ? ` (₹${h.extraBedRate}/d)` : ""}
+                                    </span>
+                                  )}
                                   {h.ratePerNight ? (
                                     <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-semibold border border-blue-100">
                                       ₹{h.ratePerNight.toLocaleString("en-IN")}/day

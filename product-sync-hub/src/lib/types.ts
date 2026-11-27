@@ -49,6 +49,8 @@ export interface ItineraryHotel {
   checkOut: string;
   roomCategory: string;
   bedType?: string;
+  extraBed?: number;
+  extraBedRate?: number;
   mealPlan: string;
   nights?: number;
   rooms?: number;
@@ -185,6 +187,7 @@ export interface SavedQuotation {
   children: string;
   infants: string;
   roomsCount: string;
+  extraBed?: number;
   mealPlan: string;
   packageType: "Full Package" | "Customized";
   tripTitle: string;

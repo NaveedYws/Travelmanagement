@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useInquiries } from "@/hooks/useInquiries";
 import { Card, CardContent } from "@/components/ui/card";
@@ -35,13 +35,25 @@ import {
   Share2,
   Copy,
   Calendar as CalendarIcon,
-  Users
+  Users,
+  Plus,
+  ChevronLeft,
+  ChevronRight,
+  UserPlus
 } from "lucide-react";
 import { toast } from "sonner";
 import { Inquiry } from "@/lib/types";
 import { LeadImporterModal } from "@/components/LeadImporterModal";
+import { NewQueryModal } from "@/components/NewQueryModal";
+import { ItineraryMaker, ItineraryPrefillData } from "@/components/ItineraryMaker";
 import { LeadCalendarView } from "./LeadCalendarView";
 import Papa from "papaparse";
+
+const ITEMS_PER_PAGE = 10;
+
+export interface InquiryDashboardProps {
+  onCreateQuotation?: (inquiry: Inquiry) => void;
+}
 
 const STATUS_CONFIGS = {
   new: {
@@ -66,17 +78,37 @@ const STATUS_CONFIGS = {
   },
 };
 
-export function InquiryDashboard() {
+export function InquiryDashboard({ onCreateQuotation }: InquiryDashboardProps = {}) {
   const { user } = useAuth();
-  const { inquiries, isLoading, updateStatus, deleteInquiry, bulkImport, refetch } = useInquiries(user?.id);
+  const { inquiries, isLoading, updateStatus, deleteInquiry, addInquiry, bulkImport, refetch } = useInquiries(user?.id);
 
   // States
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [sourceFilter, setSourceFilter] = useState<string>("all");
   const [viewMode, setViewMode] = useState<"table" | "cards" | "calendar">("table");
+  const [currentPage, setCurrentPage] = useState(1);
   const [importerOpen, setImporterOpen] = useState(false);
+  const [newQueryOpen, setNewQueryOpen] = useState(false);
   const [selectedLead, setSelectedLead] = useState<Inquiry | null>(null);
+  const [fallbackQuotationOpen, setFallbackQuotationOpen] = useState(false);
+  const [fallbackPrefill, setFallbackPrefill] = useState<ItineraryPrefillData | null>(null);
+
+  const handleCreateQuotationClick = (inq: Inquiry) => {
+    if (onCreateQuotation) {
+      onCreateQuotation(inq);
+      return;
+    }
+    setFallbackPrefill({
+      clientName: inq.customer_name?.trim() || "",
+      clientEmail: inq.email?.trim() || "",
+      clientPhone:
+        inq.contact_no && inq.contact_no.trim().toUpperCase() !== "N/A"
+          ? inq.contact_no.trim()
+          : "",
+    });
+    setFallbackQuotationOpen(true);
+  };
 
   // KPI Metrics calculation
   const metrics = useMemo(() => {
@@ -105,6 +137,7 @@ export function InquiryDashboard() {
       if (sourceFilter !== "all") {
         if (sourceFilter === "meta_ads" && inq.source !== "meta_ads") return false;
         if (sourceFilter === "google_ads" && inq.source !== "google_ads") return false;
+        if (sourceFilter === "manual" && !["manual", "whatsapp", "phone_call"].includes(inq.source || "")) return false;
         if (sourceFilter === "website" && inq.source !== "website" && inq.source !== null && inq.source !== undefined && inq.source !== "") return false;
         if (sourceFilter === "csv_import" && (inq.source !== "csv_import" && inq.source !== "pdf_import")) return false;
       }
@@ -128,6 +161,32 @@ export function InquiryDashboard() {
       return true;
     });
   }, [inquiries, statusFilter, sourceFilter, searchQuery]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, statusFilter, sourceFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredInquiries.length / ITEMS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+
+  const paginatedInquiries = useMemo(() => {
+    const startIndex = (safePage - 1) * ITEMS_PER_PAGE;
+    return filteredInquiries.slice(startIndex, startIndex + ITEMS_PER_PAGE);
+  }, [filteredInquiries, safePage]);
+
+  const paginationPages = useMemo(() => {
+    if (totalPages <= 7) {
+      return Array.from({ length: totalPages }, (_, i) => i + 1);
+    }
+    const pages: Array<number | "ellipsis"> = [1];
+    const start = Math.max(2, safePage - 1);
+    const end = Math.min(totalPages - 1, safePage + 1);
+    if (start > 2) pages.push("ellipsis");
+    for (let p = start; p <= end; p++) pages.push(p);
+    if (end < totalPages - 1) pages.push("ellipsis");
+    pages.push(totalPages);
+    return pages;
+  }, [totalPages, safePage]);
 
   const handleStatusChange = (id: string, status: string) => {
     updateStatus.mutate(
@@ -207,6 +266,27 @@ export function InquiryDashboard() {
       return (
         <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800 gap-1 text-[11px] font-medium">
           <FileSpreadsheet className="w-3 h-3 text-emerald-600" /> Spreadsheet
+        </Badge>
+      );
+    }
+    if (source === "whatsapp") {
+      return (
+        <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800 gap-1 text-[11px] font-medium">
+          <MessageCircle className="w-3 h-3 text-emerald-600" /> WhatsApp
+        </Badge>
+      );
+    }
+    if (source === "phone_call") {
+      return (
+        <Badge variant="outline" className="bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800 gap-1 text-[11px] font-medium">
+          <Phone className="w-3 h-3 text-sky-600" /> Phone Call
+        </Badge>
+      );
+    }
+    if (source === "manual") {
+      return (
+        <Badge variant="outline" className="bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800 gap-1 text-[11px] font-medium">
+          <UserPlus className="w-3 h-3 text-indigo-600 dark:text-indigo-400" /> Direct Query
         </Badge>
       );
     }
@@ -377,6 +457,7 @@ export function InquiryDashboard() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All Sources</SelectItem>
+              <SelectItem value="manual">Direct / Manual</SelectItem>
               <SelectItem value="meta_ads">Meta Ads (FB/IG)</SelectItem>
               <SelectItem value="google_ads">Google Ads</SelectItem>
               <SelectItem value="website">Website Form</SelectItem>
@@ -385,8 +466,8 @@ export function InquiryDashboard() {
           </Select>
         </div>
 
-        {/* Right Side: View Toggle, Export, and Import Button */}
-        <div className="flex items-center gap-2 shrink-0">
+        {/* Right Side: View Toggle, Export, New Query, and Import Button */}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {/* View mode toggle */}
           <div className="flex items-center border rounded-lg p-0.5 bg-muted/30">
             <Button
@@ -432,6 +513,17 @@ export function InquiryDashboard() {
             <Download className="w-3.5 h-3.5" /> Export
           </Button>
 
+          {/* Add New Query Button */}
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-8 text-xs gap-1.5 border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 hover:text-blue-800 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-300 dark:hover:bg-blue-950"
+            onClick={() => setNewQueryOpen(true)}
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>New Query</span>
+          </Button>
+
           {/* Primary Import Button */}
           <Button
             size="sm"
@@ -463,14 +555,19 @@ export function InquiryDashboard() {
               </p>
               <p className="text-xs text-muted-foreground max-w-sm mt-1">
                 {inquiries.length === 0
-                  ? "Import your lead exports from Meta or Google Ads, or share your inquiry link with customers."
+                  ? "Add a new query manually, import lead exports from Meta or Google Ads, or share your inquiry link with customers."
                   : "Try clearing your search query or changing the filter selections."}
               </p>
             </div>
             {inquiries.length === 0 ? (
-              <Button size="sm" className="gap-2 mt-2" onClick={() => setImporterOpen(true)}>
-                <UploadCloud className="w-4 h-4" /> Upload Leads from Ads (CSV/Excel/PDF)
-              </Button>
+              <div className="flex flex-wrap items-center justify-center gap-2 mt-2">
+                <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setNewQueryOpen(true)}>
+                  <Plus className="w-4 h-4" /> New Query
+                </Button>
+                <Button size="sm" className="gap-2" onClick={() => setImporterOpen(true)}>
+                  <UploadCloud className="w-4 h-4" /> Upload Leads from Ads (CSV/Excel/PDF)
+                </Button>
+              </div>
             ) : (
               <Button
                 size="sm"
@@ -500,11 +597,11 @@ export function InquiryDashboard() {
                   <TableHead className="w-[180px]">Interested Package</TableHead>
                   <TableHead className="min-w-[180px]">Message / Requirements</TableHead>
                   <TableHead className="w-[140px]">Status</TableHead>
-                  <TableHead className="w-[120px] text-right">Actions</TableHead>
+                  <TableHead className="w-[140px] text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredInquiries.map((inq) => {
+                {paginatedInquiries.map((inq) => {
                   const statusCfg = STATUS_CONFIGS[inq.status] || STATUS_CONFIGS.new;
                   const dateFormatted = new Date(inq.created_at).toLocaleDateString("en-IN", {
                     day: "numeric",
@@ -675,9 +772,20 @@ export function InquiryDashboard() {
                           <Button
                             variant="ghost"
                             size="sm"
+                            className="h-8 w-8 p-0 text-blue-600 hover:bg-blue-50 hover:text-blue-700 dark:text-blue-400 dark:hover:bg-blue-950/60"
+                            onClick={() => handleCreateQuotationClick(inq)}
+                            title="Create Quotation"
+                            aria-label="Create Quotation"
+                          >
+                            <Plus className="w-4 h-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
                             className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
                             onClick={() => setSelectedLead(inq)}
                             title="View Full Details"
+                            aria-label="View Full Details"
                           >
                             <Eye className="w-3.5 h-3.5" />
                           </Button>
@@ -687,6 +795,7 @@ export function InquiryDashboard() {
                             className="h-8 w-8 p-0 text-destructive hover:bg-destructive/10"
                             onClick={() => handleDelete(inq.id)}
                             title="Delete Lead"
+                            aria-label="Delete Lead"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </Button>
@@ -702,7 +811,7 @@ export function InquiryDashboard() {
       ) : (
         /* Original Cards View (Preserved for alternate visual layout) */
         <div className="grid gap-4 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
-          {filteredInquiries.map((inq) => {
+          {paginatedInquiries.map((inq) => {
             const statusCfg = STATUS_CONFIGS[inq.status] || STATUS_CONFIGS.new;
             return (
               <Card key={inq.id} className="overflow-hidden border shadow-sm hover:shadow-md transition-shadow">
@@ -805,8 +914,20 @@ export function InquiryDashboard() {
                     <Button
                       variant="outline"
                       size="sm"
+                      className="h-8 w-8 p-0 text-blue-600 border-blue-200 hover:bg-blue-50 hover:text-blue-700 dark:border-blue-800 dark:text-blue-400 dark:hover:bg-blue-950/60"
+                      onClick={() => handleCreateQuotationClick(inq)}
+                      title="Create Quotation"
+                      aria-label="Create Quotation"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
                       className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
                       onClick={() => setSelectedLead(inq)}
+                      title="View Full Details"
+                      aria-label="View Full Details"
                     >
                       <Eye className="w-3.5 h-3.5" />
                     </Button>
@@ -815,6 +936,8 @@ export function InquiryDashboard() {
                       size="sm"
                       className="h-8 w-8 p-0 text-destructive hover:bg-destructive hover:text-destructive-foreground"
                       onClick={() => handleDelete(inq.id)}
+                      title="Delete Lead"
+                      aria-label="Delete Lead"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </Button>
@@ -823,6 +946,82 @@ export function InquiryDashboard() {
               </Card>
             );
           })}
+        </div>
+      )}
+
+      {/* Pagination Bar (Shown when filtered inquiries exceed 10) */}
+      {viewMode !== "calendar" && filteredInquiries.length > ITEMS_PER_PAGE && (
+        <div
+          className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-card px-4 py-3 rounded-xl border shadow-sm"
+          aria-label="Inquiries pagination"
+        >
+          <p className="text-xs text-muted-foreground">
+            Showing{" "}
+            <span className="font-semibold text-foreground">
+              {(safePage - 1) * ITEMS_PER_PAGE + 1}
+            </span>
+            –
+            <span className="font-semibold text-foreground">
+              {Math.min(safePage * ITEMS_PER_PAGE, filteredInquiries.length)}
+            </span>{" "}
+            of{" "}
+            <span className="font-semibold text-foreground">
+              {filteredInquiries.length}
+            </span>{" "}
+            inquiries
+          </p>
+
+          <div className="flex items-center gap-1.5 flex-wrap justify-center">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 px-2.5 text-xs gap-1"
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              disabled={safePage <= 1}
+              aria-label="Previous page"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+              <span>Previous</span>
+            </Button>
+
+            {paginationPages.map((item, idx) =>
+              item === "ellipsis" ? (
+                <span
+                  key={`ellipsis-${idx}`}
+                  className="px-1.5 text-xs text-muted-foreground select-none"
+                >
+                  ...
+                </span>
+              ) : (
+                <Button
+                  key={item}
+                  type="button"
+                  variant={item === safePage ? "default" : "outline"}
+                  size="sm"
+                  className="h-8 w-8 p-0 text-xs"
+                  onClick={() => setCurrentPage(item)}
+                  aria-label={`Page ${item}`}
+                  aria-current={item === safePage ? "page" : undefined}
+                >
+                  {item}
+                </Button>
+              )
+            )}
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 px-2.5 text-xs gap-1"
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              disabled={safePage >= totalPages}
+              aria-label="Next page"
+            >
+              <span>Next</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </Button>
+          </div>
         </div>
       )}
 
@@ -958,10 +1157,37 @@ export function InquiryDashboard() {
                   </div>
                 </div>
               )}
+
+              <div className="pt-2 border-t flex justify-end">
+                <Button
+                  type="button"
+                  size="sm"
+                  className="gap-1.5 text-xs bg-blue-600 hover:bg-blue-700 text-white"
+                  onClick={() => {
+                    const lead = selectedLead;
+                    setSelectedLead(null);
+                    handleCreateQuotationClick(lead);
+                  }}
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Create Quotation</span>
+                </Button>
+              </div>
             </div>
           </DialogContent>
         </Dialog>
       )}
+
+      {/* New Query Modal */}
+      <NewQueryModal
+        open={newQueryOpen}
+        onOpenChange={setNewQueryOpen}
+        onAddQuery={addInquiry.mutateAsync}
+        onSuccess={() => {
+          setCurrentPage(1);
+          refetch();
+        }}
+      />
 
       {/* Lead Importer Modal */}
       <LeadImporterModal
@@ -970,6 +1196,18 @@ export function InquiryDashboard() {
         onImportSuccess={() => refetch()}
         bulkImportFn={bulkImport.mutateAsync}
       />
+
+      {/* Fallback Controlled Quotation Studio when rendered standalone */}
+      {!onCreateQuotation && (
+        <ItineraryMaker
+          isOpen={fallbackQuotationOpen}
+          onOpenChange={(open) => {
+            setFallbackQuotationOpen(open);
+            if (!open) setFallbackPrefill(null);
+          }}
+          initialPrefill={fallbackPrefill}
+        />
+      )}
     </div>
   );
 }

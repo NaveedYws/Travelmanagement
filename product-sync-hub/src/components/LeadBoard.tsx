@@ -37,6 +37,16 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
   Kanban,
   Table as TableIcon,
   Search,
@@ -160,6 +170,7 @@ export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
   const [viewMode, setViewMode] = useState<"table" | "board">("table");
   const [sortBy, setSortBy] = useState<"newest" | "oldest" | "amount_desc" | "amount_asc" | "name">("newest");
   const [selectedLead, setSelectedLead] = useState<SavedQuotation | null>(null);
+  const [leadPendingDelete, setLeadPendingDelete] = useState<SavedQuotation | null>(null);
 
   // Sync with Database & localStorage & custom quotation events
   useEffect(() => {
@@ -196,16 +207,23 @@ export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
     }
   };
 
-  // Delete lead handler
+  // Delete lead handler (opens AlertDialog confirmation modal)
   const handleDeleteLead = (id: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     const lead = quotations.find((q) => q.id === id);
-    if (window.confirm(`Are you sure you want to delete lead "${lead?.clientName || "Lead"}"?`)) {
-      deleteQuotation(id);
-      setQuotations((prev) => prev.filter((q) => q.id !== id));
-      if (selectedLead?.id === id) setSelectedLead(null);
-      toast.success("Lead quotation removed");
+    if (lead) {
+      setLeadPendingDelete(lead);
     }
+  };
+
+  const confirmDeleteLead = () => {
+    if (!leadPendingDelete) return;
+    const id = leadPendingDelete.id;
+    deleteQuotation(id);
+    setQuotations((prev) => prev.filter((q) => q.id !== id));
+    if (selectedLead?.id === id) setSelectedLead(null);
+    setLeadPendingDelete(null);
+    toast.success("Lead quotation removed");
   };
 
   // KPI Metrics Calculation
@@ -1131,6 +1149,38 @@ export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
           </DialogContent>
         </Dialog>
       )}
+
+      {/* Delete Lead Confirmation Alert Modal */}
+      <AlertDialog
+        open={!!leadPendingDelete}
+        onOpenChange={(open) => {
+          if (!open) setLeadPendingDelete(null);
+        }}
+      >
+        <AlertDialogContent className="bg-white dark:bg-[#0e131f] border-slate-200 dark:border-slate-800">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-base font-bold text-slate-900 dark:text-slate-100">
+              Delete this lead?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-xs text-slate-500 dark:text-slate-400">
+              Are you sure you want to delete lead{" "}
+              <strong className="text-slate-800 dark:text-slate-200">
+                "{leadPendingDelete?.clientName || "Lead"}"
+              </strong>
+              ? This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="text-xs">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={confirmDeleteLead}
+              className="bg-red-600 hover:bg-red-700 text-white text-xs"
+            >
+              Delete Lead
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

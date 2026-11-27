@@ -34,6 +34,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
   FileText,
   Calendar,
   Pencil,
@@ -68,6 +78,10 @@ export function RecentQuotationsPage({
     getStoredQuotations().length
   );
   const [searchQuery, setSearchQuery] = useState("");
+  const [quotationPendingDelete, setQuotationPendingDelete] = useState<{
+    id: string;
+    clientName?: string;
+  } | null>(null);
 
   // Sync with Database & localStorage & custom quotation events
   useEffect(() => {
@@ -130,17 +144,18 @@ export function RecentQuotationsPage({
     }
   };
 
-  // Delete quotation handler
+  // Delete quotation handler (opens AlertDialog confirmation modal)
   const handleDelete = (id: string, clientName?: string) => {
-    if (
-      window.confirm(
-        `Are you sure you want to delete quotation for "${clientName || "Lead"}"?`
-      )
-    ) {
-      deleteQuotation(id);
-      setQuotations((prev) => prev.filter((q) => q.id !== id));
-      toast.success("Quotation deleted");
-    }
+    setQuotationPendingDelete({ id, clientName });
+  };
+
+  const confirmDelete = () => {
+    if (!quotationPendingDelete) return;
+    const { id } = quotationPendingDelete;
+    deleteQuotation(id);
+    setQuotations((prev) => prev.filter((q) => q.id !== id));
+    setQuotationPendingDelete(null);
+    toast.success("Quotation deleted");
   };
 
   // Filtered list based on search query
@@ -529,6 +544,38 @@ export function RecentQuotationsPage({
           </div>
         )}
       </div>
+
+      {/* Delete Quotation Confirmation Alert Modal */}
+      <AlertDialog
+        open={!!quotationPendingDelete}
+        onOpenChange={(open) => {
+          if (!open) setQuotationPendingDelete(null);
+        }}
+      >
+        <AlertDialogContent className="bg-white dark:bg-[#0e131f] border-slate-200 dark:border-slate-800">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-base font-bold text-slate-900 dark:text-slate-100">
+              Delete this quotation?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-xs text-slate-500 dark:text-slate-400">
+              Are you sure you want to delete quotation for{" "}
+              <strong className="text-slate-800 dark:text-slate-200">
+                "{quotationPendingDelete?.clientName || "Lead"}"
+              </strong>
+              ? This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="text-xs">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={confirmDelete}
+              className="bg-red-600 hover:bg-red-700 text-white text-xs"
+            >
+              Delete Quotation
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

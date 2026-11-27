@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { LeadBoard, LEAD_STATUS_OPTIONS } from "@/components/LeadBoard";
+import { RecentQuotationsPage } from "@/components/RecentQuotationsPage";
 import {
   saveQuotation,
   getStoredQuotations,
@@ -211,5 +212,67 @@ describe("LeadBoard component and quotation status tracking", () => {
 
     expect(onOpenQuotation).toHaveBeenCalledTimes(1);
     expect(onOpenQuotation.mock.calls[0][0].clientName).toBe("Kavita Rao");
+  });
+
+  it("shows styled AlertDialog modal instead of window.confirm when deleting in LeadBoard", () => {
+    const confirmSpy = vi.spyOn(window, "confirm");
+    saveQuotation(
+      makeQuotationInput({
+        id: "lead-del-1",
+        clientName: "HOLIDAYS BINDAS",
+        finalQuotationTotal: 15960,
+      })
+    );
+
+    render(<LeadBoard />);
+
+    fireEvent.click(screen.getByTitle("Delete quotation lead"));
+
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(screen.getByText("Delete this lead?")).toBeInTheDocument();
+    expect(screen.getByText(/Are you sure you want to delete lead/i)).toBeInTheDocument();
+
+    // Cancel preserves the lead
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByText("Delete this lead?")).not.toBeInTheDocument();
+    expect(screen.getByText("HOLIDAYS BINDAS")).toBeInTheDocument();
+
+    // Re-open and confirm delete
+    fireEvent.click(screen.getByTitle("Delete quotation lead"));
+    fireEvent.click(screen.getByRole("button", { name: "Delete Lead" }));
+    expect(screen.queryByText("HOLIDAYS BINDAS")).not.toBeInTheDocument();
+
+    confirmSpy.mockRestore();
+  });
+
+  it("shows styled AlertDialog modal instead of window.confirm when deleting in Last 5 Quotations", () => {
+    const confirmSpy = vi.spyOn(window, "confirm");
+    saveQuotation(
+      makeQuotationInput({
+        id: "recent-del-1",
+        clientName: "HOLIDAYS BINDAS",
+        finalQuotationTotal: 15960,
+      })
+    );
+
+    render(<RecentQuotationsPage onOpenQuotation={vi.fn()} />);
+
+    fireEvent.click(screen.getByTitle("Delete quotation"));
+
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(screen.getByText("Delete this quotation?")).toBeInTheDocument();
+    expect(screen.getByText(/Are you sure you want to delete quotation for/i)).toBeInTheDocument();
+
+    // Cancel preserves the quotation
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByText("Delete this quotation?")).not.toBeInTheDocument();
+    expect(screen.getByText("HOLIDAYS BINDAS")).toBeInTheDocument();
+
+    // Re-open and confirm delete
+    fireEvent.click(screen.getByTitle("Delete quotation"));
+    fireEvent.click(screen.getByRole("button", { name: "Delete Quotation" }));
+    expect(screen.queryByText("HOLIDAYS BINDAS")).not.toBeInTheDocument();
+
+    confirmSpy.mockRestore();
   });
 });

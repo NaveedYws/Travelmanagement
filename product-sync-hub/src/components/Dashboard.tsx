@@ -17,7 +17,7 @@ import { PaymentDetails } from "./PaymentDetails";
 import { RecentQuotationsPage } from "./RecentQuotationsPage";
 import { AdminUsers } from "./AdminUsers";
 import { BulkImport } from "./BulkImport";
-import { ItineraryMaker } from "./ItineraryMaker";
+import { ItineraryMaker, ItineraryPrefillData } from "./ItineraryMaker";
 import { DestinationManager } from "./DestinationManager";
 import { HotelManager } from "./HotelManager";
 import { CompanyProfileSettings } from "./CompanyProfileSettings";
@@ -118,6 +118,7 @@ export function Dashboard() {
     () => getStoredQuotations().filter((q) => q.paymentRecorded === true).length
   );
   const [selectedQuotation, setSelectedQuotation] = useState<SavedQuotation | null>(null);
+  const [quotationPrefill, setQuotationPrefill] = useState<ItineraryPrefillData | null>(null);
   const [quotationEditorOpen, setQuotationEditorOpen] = useState(false);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -782,12 +783,28 @@ export function Dashboard() {
         return <HotelManager inline />;
 
       case "inquiries":
-        return <InquiryDashboard />;
+        return (
+          <InquiryDashboard
+            onCreateQuotation={(inq) => {
+              setSelectedQuotation(null);
+              setQuotationPrefill({
+                clientName: inq.customer_name?.trim() || "",
+                clientEmail: inq.email?.trim() || "",
+                clientPhone:
+                  inq.contact_no && inq.contact_no.trim().toUpperCase() !== "N/A"
+                    ? inq.contact_no.trim()
+                    : "",
+              });
+              setQuotationEditorOpen(true);
+            }}
+          />
+        );
 
       case "lead-board":
         return (
           <LeadBoard
             onOpenQuotation={(q) => {
+              setQuotationPrefill(null);
               setSelectedQuotation(q);
               setQuotationEditorOpen(true);
             }}
@@ -800,6 +817,7 @@ export function Dashboard() {
           <PaymentDetails
             onGoToLeadBoard={() => setActiveView("lead-board")}
             onOpenQuotation={(q) => {
+              setQuotationPrefill(null);
               setSelectedQuotation(q);
               setQuotationEditorOpen(true);
             }}
@@ -810,6 +828,7 @@ export function Dashboard() {
         return (
           <RecentQuotationsPage
             onOpenQuotation={(q) => {
+              setQuotationPrefill(null);
               setSelectedQuotation(q);
               setQuotationEditorOpen(true);
             }}
@@ -1215,14 +1234,18 @@ export function Dashboard() {
         </main>
       </div>
 
-      {/* Controlled Quotation Studio for reopening a recent quotation from the sidebar */}
+      {/* Controlled Quotation Studio for reopening a recent quotation or creating from an inquiry */}
       <ItineraryMaker
         isOpen={quotationEditorOpen}
         onOpenChange={(open) => {
           setQuotationEditorOpen(open);
-          if (!open) setSelectedQuotation(null);
+          if (!open) {
+            setSelectedQuotation(null);
+            setQuotationPrefill(null);
+          }
         }}
         initialQuotation={selectedQuotation}
+        initialPrefill={quotationPrefill}
       />
     </div>
   );

@@ -36,6 +36,9 @@ export function useInquiries(userId?: number | string) {
       address?: string | null;
       message?: string | null;
       email?: string | null;
+      destination?: string | null;
+      arrival_date?: string | null;
+      pax?: string | null;
       source?: string | null;
       campaign_name?: string | null;
       status?: string;

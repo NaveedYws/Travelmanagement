@@ -25,6 +25,7 @@ export interface ItineraryPdfData {
   children: string;
   infants?: string;
   rooms?: string;
+  extraBed?: number;
   mealPlan?: string;
   theme: string;
   colorTheme?: string;
@@ -402,8 +403,8 @@ function estimateDayHeight(day: DetailedItineraryDay): number {
   const titleLines = Math.max(1, Math.ceil(fullTitleLength / 72));
   const titleHeight = 1.2 + titleLines * 4.8;
 
-  // Text column width: ~135mm with photo (~74 chars/line), ~184mm without photo (~102 chars/line)
-  const charsPerLine = hasPhoto ? 74 : 102;
+  // Text column width: ~135mm with photo (~84 chars/line), ~184mm without photo (~112 chars/line)
+  const charsPerLine = hasPhoto ? 84 : 112;
   const points = parseDayPoints(day.description, day.activities, day.title);
   // Bullets: text-[12px] leading-[19.5px] (~5.16mm per line) + space-y-0.5 gap (0.53mm)
   const bulletsHeight = points.reduce((sum, pt, idx) => {
@@ -637,11 +638,10 @@ export function planContentPages({
   hasPaymentDetails: boolean;
   clientNotes: string;
 }): ContentPagePlan[] {
-  // A4 page is 297mm. Reserve ~20mm at bottom (13mm footer & disclaimer + ~7mm buffer).
-  const MAX_PAGE_HEIGHT = 265; // mm of usable vertical space per page (tight, compact, matching Page 1 logic)
-  // TOP_CARD_HEIGHT: space consumed on Page 1 BEFORE the hotels section.
-  const TOP_CARD_HEIGHT = 100; // mm calibrated to summary card rendered height
-  const PAGE_1_USABLE_HEIGHT = MAX_PAGE_HEIGHT - TOP_CARD_HEIGHT; // ~165mm available on Page 1
+  // A4 page is 297mm. Top padding p-5 is ~5.3mm, disclaimer + footer bar is ~13mm (279mm physical body).
+  // Page 1 keeps 165mm below the ~100mm executive summary card; Page 2+ uses 272mm so content packs cleanly down to the footer like Page 1.
+  const PAGE_1_USABLE_HEIGHT = 165;
+  const SUBSEQUENT_PAGE_MAX_HEIGHT = 272;
   const MIN_SPACE_THRESHOLD = 12; // Clean ~12mm bottom space
   const pages: ContentPagePlan[] = [];
 
@@ -735,7 +735,7 @@ export function planContentPages({
   ) {
     const page: ContentPagePlan = {};
     const isFirstPage = pages.length === 0;
-    let spaceLeft = isFirstPage ? PAGE_1_USABLE_HEIGHT : MAX_PAGE_HEIGHT;
+    let spaceLeft = isFirstPage ? PAGE_1_USABLE_HEIGHT : SUBSEQUENT_PAGE_MAX_HEIGHT;
 
     // STEP 1: PLACE HOTELS / ACCOMMODATION (Always prioritized first on Page 1)
     if (unplacedHotels.length > 0) {
@@ -1097,11 +1097,18 @@ export function ItineraryPdfDocument({ data, user }: ItineraryPdfDocumentProps) 
     numChildren > 0 ? ` · ${numChildren} Child${numChildren > 1 ? "ren" : ""}` : ""
   }${numInfants > 0 ? ` · ${numInfants} Infant${numInfants > 1 ? "s" : ""}` : ""}`;
 
-  const displayRooms = data.rooms
+  const hasExtraBed = numChildren > 0 || activeHotels.some((h) => (h.extraBed || 0) > 0);
+  const extraBedCount = activeHotels.find((h) => (h.extraBed || 0) > 0)?.extraBed || (numChildren > 0 ? numChildren : 0);
+
+  const rawRoomsText = data.rooms
     ? /^\d+$/.test(data.rooms.trim())
       ? `${data.rooms.trim()} Room${data.rooms.trim() === "1" ? "" : "s"}`
       : data.rooms.trim()
-    : "";
+    : (activeHotels[0]?.rooms ? `${activeHotels[0].rooms} Room${activeHotels[0].rooms > 1 ? "s" : ""}` : "");
+
+  const displayRooms = rawRoomsText
+    ? (hasExtraBed ? `${rawRoomsText} · ${extraBedCount || 1} Extra Bed` : rawRoomsText)
+    : (hasExtraBed ? `${extraBedCount || 1} Extra Bed` : "");
 
   const displayMealPlan = data.mealPlan || activeHotels[0]?.mealPlan || "";
 
@@ -1235,8 +1242,8 @@ export function ItineraryPdfDocument({ data, user }: ItineraryPdfDocumentProps) 
                 <div className="flex flex-col min-w-0">
                   <div className="mb-1">
                     <span
-                      className="inline-block px-2.5 py-0.5 rounded-full text-white text-[8.5px] font-bold uppercase leading-none"
-                      style={{ backgroundColor: activeTheme.dark }}
+                      className="inline-flex items-center px-2.5 py-1 rounded-full text-white text-[8.5px] font-bold uppercase"
+                      style={{ backgroundColor: activeTheme.dark, lineHeight: "1.3" }}
                     >
                       EXECUTIVE TRIP SUMMARY &amp; INVESTMENT
                     </span>
@@ -1248,8 +1255,12 @@ export function ItineraryPdfDocument({ data, user }: ItineraryPdfDocumentProps) 
                   >
                     <div className="space-y-1">
                       <span
-                        className="inline-block px-2 py-0.5 rounded-md text-[8.5px] font-bold uppercase tracking-wider leading-none"
-                        style={{ backgroundColor: activeTheme.lightBadgeBg, color: activeTheme.badgeText }}
+                        className="inline-flex items-center px-2 py-0.5 rounded-md text-[8.5px] font-bold uppercase tracking-wider"
+                        style={{
+                          backgroundColor: activeTheme.lightBadgeBg,
+                          color: activeTheme.badgeText,
+                          lineHeight: "1.3",
+                        }}
                       >
                         {duration ? `${duration} Package` : "Tour Package"}
                       </span>
@@ -1282,8 +1293,8 @@ export function ItineraryPdfDocument({ data, user }: ItineraryPdfDocumentProps) 
                         </p>
                       </div>
                       <p
-                        className="text-[21px] font-black leading-none shrink-0 pl-2 border-l border-slate-300"
-                        style={{ color: activeTheme.dark }}
+                        className="text-[21px] font-black shrink-0 pl-2 border-l border-slate-300"
+                        style={{ color: activeTheme.dark, lineHeight: "1.2" }}
                       >
                         ₹{formattedPrice}
                       </p>
@@ -1295,8 +1306,8 @@ export function ItineraryPdfDocument({ data, user }: ItineraryPdfDocumentProps) 
                 <div className="flex flex-col min-w-0">
                   <div className="mb-1">
                     <p
-                      className="text-[9.5px] font-bold uppercase leading-none py-0.5"
-                      style={{ color: activeTheme.dark }}
+                      className="text-[9.5px] font-bold uppercase py-0.5"
+                      style={{ color: activeTheme.dark, lineHeight: "1.3" }}
                     >
                       TRAVELER &amp; PACKAGE SPECIFICATIONS
                     </p>
@@ -1335,6 +1346,7 @@ export function ItineraryPdfDocument({ data, user }: ItineraryPdfDocumentProps) 
               hotels={firstPagePlan.hotels.list}
               startNight={firstPagePlan.hotels.startNight}
               totalHotels={firstPagePlan.hotels.totalHotels}
+              numChildren={numChildren}
             />
           )}
 
@@ -1403,6 +1415,7 @@ export function ItineraryPdfDocument({ data, user }: ItineraryPdfDocumentProps) 
                   hotels={page.hotels.list}
                   startNight={page.hotels.startNight}
                   totalHotels={page.hotels.totalHotels}
+                  numChildren={numChildren}
                 />
               )}
 
@@ -1559,10 +1572,12 @@ function HotelsSectionContent({
   hotels,
   startNight = 1,
   totalHotels,
+  numChildren = 0,
 }: {
   hotels: ItineraryHotel[];
   startNight?: number;
   totalHotels?: number;
+  numChildren?: number;
 }) {
   if (!hotels || hotels.length === 0) return null;
 
@@ -1612,6 +1627,10 @@ function HotelsSectionContent({
           const hotelPhoto =
             hotel.imageUrl ||
             (hotel.amenities?.startsWith("http") ? hotel.amenities : null);
+          const hotelExtraBed =
+            hotel.extraBed !== undefined
+              ? hotel.extraBed
+              : (numChildren >= 1 ? 1 : 0);
 
           return (
             <div
@@ -1623,11 +1642,12 @@ function HotelsSectionContent({
                   {nightLabels.map((nl) => (
                     <span
                       key={nl}
-                      className="px-1.5 py-0.5 rounded text-[9.5px] font-bold border"
+                      className="inline-flex items-center px-2 py-0.5 rounded text-[9.5px] font-bold border"
                       style={{
                         backgroundColor: theme.lightBadgeBg,
                         color: theme.badgeText,
                         borderColor: theme.cardBorder,
+                        lineHeight: "1.3",
                       }}
                     >
                       {nl} Night
@@ -1666,9 +1686,23 @@ function HotelsSectionContent({
                       </p>
                       <p className="font-semibold text-slate-900 text-[10.5px]">
                         {hotel.rooms || 1} {hotel.roomCategory || "Deluxe Room"}
+                        {hotelExtraBed > 0 ? (
+                          <span
+                            className="ml-1 text-[9px] font-bold px-1.5 py-0.2 rounded border"
+                            style={{
+                              backgroundColor: theme.lightBadgeBg,
+                              color: theme.badgeText,
+                              borderColor: theme.cardBorder,
+                            }}
+                          >
+                            +{hotelExtraBed} Extra Bed
+                          </span>
+                        ) : null}
                       </p>
                       <p className="text-[9.5px] text-slate-500">
-                        {hotel.rooms || 1} Room(s) · {hotel.nights || 1} Night(s)
+                        {hotel.rooms || 1} Room(s)
+                        {hotelExtraBed > 0 ? ` · ${hotelExtraBed} Extra Bed` : ""}
+                        {" "}· {hotelNights} Night(s)
                       </p>
                     </div>
 
@@ -2403,11 +2437,16 @@ function QuotationPageFooter({
         This quotation is valid until the date mentioned above. Prices and availability are subject to re-confirmation.
       </div>
       <div
-        className="absolute bottom-0 left-0 right-0 h-7 text-white flex items-center justify-between px-6 text-[9.5px] font-medium tracking-tight"
-        style={{ backgroundColor: theme.footerBg }}
+        data-pdf-footer
+        className="absolute bottom-0 left-0 right-0 h-7 min-h-[32px] text-white flex items-center justify-between px-6 text-[9.5px] font-medium tracking-tight"
+        style={{ backgroundColor: theme.footerBg, height: "32px", boxSizing: "border-box" }}
       >
-        <div className="flex items-center gap-2.5 overflow-hidden">
-          {cleanName && <span className="font-bold tracking-wide uppercase shrink-0">{cleanName}</span>}
+        <div className="flex items-center gap-2.5 overflow-visible" style={{ lineHeight: "1.4" }}>
+          {cleanName && (
+            <span className="font-bold tracking-wide uppercase shrink-0" style={{ lineHeight: "1.4" }}>
+              {cleanName}
+            </span>
+          )}
           {cleanWebsite && (
             <>
               <span className="text-white/40 select-none">|</span>
@@ -2415,7 +2454,8 @@ function QuotationPageFooter({
                 href={webUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="truncate text-white hover:underline cursor-pointer"
+                className="text-white hover:underline cursor-pointer truncate max-w-[220px]"
+                style={{ lineHeight: "1.4" }}
                 title={webUrl}
               >
                 {cleanWebsite}
@@ -2425,7 +2465,7 @@ function QuotationPageFooter({
           {phoneText && (
             <>
               <span className="text-white/40 select-none">|</span>
-              <span className="shrink-0">{phoneText}</span>
+              <span className="shrink-0" style={{ lineHeight: "1.4" }}>{phoneText}</span>
             </>
           )}
           {company?.instagram && (
@@ -2436,10 +2476,11 @@ function QuotationPageFooter({
                 target="_blank"
                 rel="noreferrer"
                 className="flex items-center gap-1.5 shrink-0 text-white hover:underline cursor-pointer"
+                style={{ lineHeight: "1.4" }}
                 title={`Instagram: ${company.instagram}`}
               >
                 <InstagramSvg className="w-3.5 h-3.5 shrink-0 text-white" />
-                <span>{displayInsta}</span>
+                <span style={{ lineHeight: "1.4" }}>{displayInsta}</span>
               </a>
             </>
           )}
@@ -2451,15 +2492,16 @@ function QuotationPageFooter({
                 target="_blank"
                 rel="noreferrer"
                 className="flex items-center gap-1.5 shrink-0 text-white hover:underline cursor-pointer"
+                style={{ lineHeight: "1.4" }}
                 title={`Facebook: ${company.facebook}`}
               >
                 <FacebookSvg className="w-3.5 h-3.5 shrink-0 text-white" />
-                <span>{displayFb}</span>
+                <span style={{ lineHeight: "1.4" }}>{displayFb}</span>
               </a>
             </>
           )}
         </div>
-        <div className="font-bold tracking-wider shrink-0 pl-3">
+        <div className="font-bold tracking-wider shrink-0 pl-3" style={{ lineHeight: "1.4" }}>
           {pageNum} / {totalPages}
         </div>
       </div>
