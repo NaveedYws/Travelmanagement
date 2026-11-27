@@ -12,6 +12,7 @@ export interface User {
   company_website?: string;
   company_facebook?: string;
   company_instagram?: string;
+  tourism_reg_no?: string;
   bank_name?: string;
   bank_account_name?: string;
   bank_account_no?: string;
@@ -163,13 +164,15 @@ export interface DetailedItinerary {
 }
 
 export type QuotationLeadStatus =
+  | "Qualified"
   | "In Progress"
   | "Hold"
   | "Converted"
   | "Active"
   | "Completed"
   | "Canceled"
-  | "Cancel";
+  | "Cancel"
+  | (string & {});
 
 export interface SavedQuotation {
   id: string;

@@ -150,7 +150,7 @@ describe("quotationStorage and Sidebar Last 5 Quotations", () => {
     }
   });
 
-  it("navigates to Last 5 Quotations page, shows table with name, date and edit option, and reopens quotation in Quotation Studio", async () => {
+  it("navigates to Last 10 Quotations page, shows up to 10 recent In Progress/Hold quotations, and promotes Qualified leads to Lead Board", async () => {
     vi.useFakeTimers();
     try {
       for (let i = 1; i <= 11; i++) {
@@ -173,26 +173,41 @@ describe("quotationStorage and Sidebar Last 5 Quotations", () => {
     render(<Dashboard />);
 
     const nav = screen.getByRole("navigation");
-    expect(within(nav).getByText("Last 5 Quotations")).toBeInTheDocument();
+    expect(within(nav).getByText("Last 10 Quotations")).toBeInTheDocument();
 
-    // Click "Last 5 Quotations" in the sidebar to open the dedicated page
-    fireEvent.click(within(nav).getByText("Last 5 Quotations"));
+    // Click "Last 10 Quotations" in the sidebar to open the dedicated page
+    fireEvent.click(within(nav).getByText("Last 10 Quotations"));
 
     // Page title and table are rendered (not cramped in sidebar)
-    expect(screen.getByRole("heading", { name: "Last 5 Quotations" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Last 10 Quotations" })).toBeInTheDocument();
     expect(screen.getByText("Name (Client / Lead)")).toBeInTheDocument();
     expect(screen.getByText("Date")).toBeInTheDocument();
     expect(screen.getByText("Edit Option")).toBeInTheDocument();
 
-    // Shows only the last 5 (Guest 11 down to Guest 7), while Guest 6 down to Guest 1 are excluded from top 5
+    // Shows the last 10 (Guest 11 down to Guest 2), while Guest 1 is excluded from top 10
     const table = screen.getByRole("table");
     expect(within(table).getByText("Guest 11")).toBeInTheDocument();
-    expect(within(table).getByText("Guest 7")).toBeInTheDocument();
-    expect(within(table).queryByText("Guest 6")).not.toBeInTheDocument();
+    expect(within(table).getByText("Guest 2")).toBeInTheDocument();
     expect(within(table).queryByText("Guest 1")).not.toBeInTheDocument();
 
+    // Status dropdown in Last 10 Quotations shows ONLY In Progress, Hold, and Qualified
+    const guest11Row = within(table).getByText("Guest 11").closest("tr")!;
+    const statusTrigger = within(guest11Row).getByRole("combobox");
+    fireEvent.click(statusTrigger);
+    expect(screen.getByRole("option", { name: "In Progress" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Hold" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Qualified" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Converted" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Completed" })).not.toBeInTheDocument();
+
+    // Selecting "Qualified" removes Guest 11 from Last 10 and moves it to Lead Board
+    fireEvent.click(screen.getByRole("option", { name: "Qualified" }));
+    await waitFor(() => {
+      expect(within(screen.getByRole("table")).queryByText("Guest 11")).not.toBeInTheDocument();
+    });
+
     // Clicking Guest 9's Edit option opens Quotation Studio populated with Guest 9's data
-    const guest9Row = within(table).getByText("Guest 9").closest("tr")!;
+    const guest9Row = within(screen.getByRole("table")).getByText("Guest 9").closest("tr")!;
     const editBtn = within(guest9Row).getByRole("button", { name: /Edit/i });
     fireEvent.click(editBtn);
 
@@ -210,6 +225,10 @@ describe("quotationStorage and Sidebar Last 5 Quotations", () => {
     await waitFor(() => {
       expect(screen.getAllByText("Updated Tour 9").length).toBeGreaterThanOrEqual(1);
     });
+
+    // Navigate to Lead Board and verify Guest 11 is now in Lead Board under Qualified
+    fireEvent.click(within(nav).getByText("Lead Board"));
+    expect(screen.getByText("Guest 11")).toBeInTheDocument();
   }, 20000);
 
   it("toggles between Cal Amount and Edit Amount modes, persists edited total across reopen, and restores calculated total", async () => {
@@ -249,8 +268,8 @@ describe("quotationStorage and Sidebar Last 5 Quotations", () => {
     render(<Dashboard />);
     const nav = screen.getByRole("navigation");
 
-    // Open Last 5 Quotations page
-    fireEvent.click(within(nav).getByText("Last 5 Quotations"));
+    // Open Last 10 Quotations page
+    fireEvent.click(within(nav).getByText("Last 10 Quotations"));
 
     const table = screen.getByRole("table");
     const customRow = within(table).getByText("Custom Rate Guest").closest("tr")!;

@@ -74,7 +74,8 @@ import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
 import { SavedQuotation } from "@/lib/types";
 import {
-  getRecentQuotations,
+  getRecentQueueQuotations,
+  getLeadBoardQuotations,
   getStoredQuotations,
   fetchQuotationsFromDb,
   QUOTATIONS_UPDATED_EVENT,
@@ -112,8 +113,8 @@ export function Dashboard() {
   const [dateFilter, setDateFilter] = useState<"today" | "7days" | "30days" | "month">("today");
   const [passwords, setPasswords] = useState({ current: "", new: "", confirm: "" });
   const [isUpdatingPass, setIsUpdatingPass] = useState(false);
-  const [recentQuotations, setRecentQuotations] = useState<SavedQuotation[]>(() => getRecentQuotations(5));
-  const [storedQuotationsCount, setStoredQuotationsCount] = useState<number>(() => getStoredQuotations().length);
+  const [recentQuotations, setRecentQuotations] = useState<SavedQuotation[]>(() => getRecentQueueQuotations(10));
+  const [storedQuotationsCount, setStoredQuotationsCount] = useState<number>(() => getLeadBoardQuotations().length);
   const [recordedPaymentsCount, setRecordedPaymentsCount] = useState<number>(
     () => getStoredQuotations().filter((q) => q.paymentRecorded === true).length
   );
@@ -132,8 +133,8 @@ export function Dashboard() {
   useEffect(() => {
     const refreshQuotations = () => {
       const stored = getStoredQuotations();
-      setRecentQuotations(stored.slice(0, 5));
-      setStoredQuotationsCount(stored.length);
+      setRecentQuotations(getRecentQueueQuotations(10));
+      setStoredQuotationsCount(getLeadBoardQuotations().length);
       setRecordedPaymentsCount(stored.filter((q) => q.paymentRecorded === true).length);
     };
     refreshQuotations();
@@ -1019,7 +1020,7 @@ export function Dashboard() {
 
         {/* Categorized Navigation */}
         <nav className="flex-1 px-3 py-3 space-y-4 overflow-y-auto">
-          {/* WORKSPACE: Last 5 Quotations (Dedicated Page, Not inside sidebar list) */}
+          {/* WORKSPACE: Last 10 Quotations (Dedicated Page, Not inside sidebar list) */}
           <div className="space-y-1">
             <span className="px-3 text-[10px] font-bold text-slate-400 tracking-wider uppercase">
               WORKSPACE
@@ -1040,7 +1041,7 @@ export function Dashboard() {
               >
                 <div className="flex items-center gap-2.5">
                   <FileText className="w-4 h-4 text-blue-400" />
-                  <span>Last 5 Quotations</span>
+                  <span>Last 10 Quotations</span>
                 </div>
                 <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-blue-500/20 text-blue-300 font-bold">
                   {recentQuotations.length}

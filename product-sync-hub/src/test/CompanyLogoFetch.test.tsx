@@ -142,4 +142,38 @@ describe("Company Logo Resolution and Database Fetch across Devices", () => {
     expect(company.instagram).toBe("@holidaysbindas");
     expect(company.facebook).toBe("facebook.com/holidaysbindas");
   });
+
+  it("extracts and displays tourism registration number from user profile and localStorage in ItineraryPdfDocument", () => {
+    const dbUser: User = {
+      id: 1,
+      email: "holidaysbindas@gmail.com",
+      company_name: "HOLIDAYS BINDAS TOUR & TRAVELS",
+      tourism_reg_no: "JKTDC/REG/2026/4589",
+      bank_upi_id: "holidaysbindas@upi",
+    };
+
+    const company = getCompanyProfile(dbUser);
+    expect(company.tourismRegNo).toBe("JKTDC/REG/2026/4589");
+
+    const { rerender } = render(
+      <ItineraryPdfDocument data={minimalPdfData} user={dbUser} />
+    );
+
+    const matches = screen.getAllByText(/Tourism Reg\. No:\s*JKTDC\/REG\/2026\/4589/i);
+    expect(matches.length).toBeGreaterThanOrEqual(2);
+
+    // Also falls back to localStorage when user object is null
+    localStorage.setItem(
+      "agency_company_profile",
+      JSON.stringify({
+        company_name: "HOLIDAYS BINDAS TOUR & TRAVELS",
+        tourism_reg_no: "DOT/JK/9988",
+        bank_upi_id: "holidaysbindas@upi",
+      })
+    );
+
+    expect(getCompanyProfile(null).tourismRegNo).toBe("DOT/JK/9988");
+    rerender(<ItineraryPdfDocument data={minimalPdfData} user={null} />);
+    expect(screen.getAllByText(/Tourism Reg\. No:\s*DOT\/JK\/9988/i).length).toBeGreaterThanOrEqual(2);
+  });
 });

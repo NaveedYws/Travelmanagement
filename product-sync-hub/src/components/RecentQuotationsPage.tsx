@@ -4,17 +4,23 @@ import {
   QuotationLeadStatus,
 } from "@/lib/types";
 import {
-  getRecentQuotations,
+  getRecentQueueQuotations,
   getStoredQuotations,
   fetchQuotationsFromDb,
   updateQuotationStatus,
   deleteQuotation,
+  isRecentQueueQuotation,
   QUOTATIONS_UPDATED_EVENT,
 } from "@/lib/quotationStorage";
 import {
-  LEAD_STATUS_OPTIONS,
   LEAD_STATUS_CONFIG,
 } from "@/components/LeadBoard";
+
+export const RECENT_QUOTATION_STATUS_OPTIONS: QuotationLeadStatus[] = [
+  "In Progress",
+  "Hold",
+  "Qualified",
+];
 import {
   Table,
   TableBody,
@@ -72,10 +78,10 @@ export function RecentQuotationsPage({
   onGoToLeadBoard,
 }: RecentQuotationsPageProps) {
   const [quotations, setQuotations] = useState<SavedQuotation[]>(() =>
-    getRecentQuotations(5)
+    getRecentQueueQuotations(10)
   );
   const [totalCount, setTotalCount] = useState<number>(() =>
-    getStoredQuotations().length
+    getStoredQuotations().filter(isRecentQueueQuotation).length
   );
   const [searchQuery, setSearchQuery] = useState("");
   const [quotationPendingDelete, setQuotationPendingDelete] = useState<{
@@ -90,8 +96,8 @@ export function RecentQuotationsPage({
 
   useEffect(() => {
     const handleUpdate = () => {
-      setQuotations(getRecentQuotations(5));
-      setTotalCount(getStoredQuotations().length);
+      setQuotations(getRecentQueueQuotations(10));
+      setTotalCount(getStoredQuotations().filter(isRecentQueueQuotation).length);
     };
     handleUpdate();
     window.addEventListener(QUOTATIONS_UPDATED_EVENT, handleUpdate);
@@ -135,12 +141,17 @@ export function RecentQuotationsPage({
     const lead = quotations.find((q) => q.id === id);
     const updated = updateQuotationStatus(id, newStatus);
     if (updated) {
-      setQuotations((prev) =>
-        prev.map((q) => (q.id === id ? { ...q, status: newStatus } : q))
-      );
-      toast.success(
-        `Status for "${lead?.clientName || "Quotation"}" updated to ${newStatus}`
-      );
+      setQuotations(getRecentQueueQuotations(10));
+      setTotalCount(getStoredQuotations().filter(isRecentQueueQuotation).length);
+      if (newStatus === "Qualified") {
+        toast.success(
+          `"${lead?.clientName || "Quotation"}" marked as Qualified and moved to Lead Board`
+        );
+      } else {
+        toast.success(
+          `Status for "${lead?.clientName || "Quotation"}" updated to ${newStatus}`
+        );
+      }
     }
   };
 
@@ -192,10 +203,10 @@ export function RecentQuotationsPage({
             </span>
             <div>
               <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-                Last 5 Quotations
+                Last 10 Quotations
               </h1>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                View, manage, and edit your 5 most recent quotation drafts and packages.
+                View, manage, and edit your 10 most recent quotation drafts and packages.
               </p>
             </div>
           </div>
@@ -472,7 +483,7 @@ export function RecentQuotationsPage({
                             </div>
                           </SelectTrigger>
                           <SelectContent>
-                            {LEAD_STATUS_OPTIONS.map((opt) => {
+                            {RECENT_QUOTATION_STATUS_OPTIONS.map((opt) => {
                               const itemCfg = LEAD_STATUS_CONFIG[opt];
                               return (
                                 <SelectItem

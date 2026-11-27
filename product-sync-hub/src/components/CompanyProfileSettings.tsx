@@ -21,7 +21,8 @@ import {
   Camera,
   Loader2,
   Facebook,
-  Instagram
+  Instagram,
+  ShieldCheck
 } from "lucide-react";
 
 export function CompanyProfileSettings() {
@@ -36,6 +37,7 @@ export function CompanyProfileSettings() {
     company_website: "",
     company_facebook: "",
     company_instagram: "",
+    tourism_reg_no: "",
     bank_name: "",
     bank_account_name: "",
     bank_account_no: "",
@@ -68,6 +70,7 @@ export function CompanyProfileSettings() {
       company_website: user?.company_website || localProfile.company_website || "",
       company_facebook: user?.company_facebook || localProfile.company_facebook || localProfile.facebook || "",
       company_instagram: user?.company_instagram || localProfile.company_instagram || localProfile.instagram || "",
+      tourism_reg_no: user?.tourism_reg_no || localProfile.tourism_reg_no || "",
       bank_name: user?.bank_name || localProfile.bank_name || "",
       bank_account_name: user?.bank_account_name || localProfile.bank_account_name || "",
       bank_account_no: user?.bank_account_no || localProfile.bank_account_no || "",
@@ -476,6 +479,22 @@ export function CompanyProfileSettings() {
                 className="pl-9 text-xs rounded-xl border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950"
                 value={formData.company_address}
                 onChange={(e) => updateFormField("company_address", e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="sm:col-span-2 space-y-1">
+            <Label htmlFor="tourism_reg_no" className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Tourism Registration No.
+            </Label>
+            <div className="relative">
+              <ShieldCheck className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-emerald-600 dark:text-emerald-400" />
+              <Input
+                id="tourism_reg_no"
+                placeholder="e.g. JKT/REG/2026/12345 or Dept. of Tourism Reg. No."
+                className="pl-9 text-xs rounded-xl border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950"
+                value={formData.tourism_reg_no}
+                onChange={(e) => updateFormField("tourism_reg_no", e.target.value)}
               />
             </div>
           </div>

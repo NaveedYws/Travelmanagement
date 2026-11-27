@@ -29,6 +29,7 @@ function syncProfileToStorage(userData?: User | null) {
       company_website: userData.company_website || "",
       company_facebook: userData.company_facebook || "",
       company_instagram: userData.company_instagram || "",
+      tourism_reg_no: userData.tourism_reg_no || "",
       bank_name: userData.bank_name || "",
       bank_account_name: userData.bank_account_name || "",
       bank_account_no: userData.bank_account_no || "",

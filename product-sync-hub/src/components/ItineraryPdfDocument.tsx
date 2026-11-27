@@ -273,6 +273,7 @@ export function getCompanyProfile(user?: User | null) {
     reviewsBanner: rawReviews,
     instagram: user?.company_instagram || localData.company_instagram || localData.instagram || "",
     facebook: user?.company_facebook || localData.company_facebook || localData.facebook || "",
+    tourismRegNo: user?.tourism_reg_no || localData.tourism_reg_no || "",
   };
 }
 
@@ -1217,6 +1218,11 @@ export function ItineraryPdfDocument({ data, user }: ItineraryPdfDocumentProps) 
                         {company.email}
                       </p>
                     )}
+                    {company.tourismRegNo && (
+                      <p className="text-[10px] text-slate-600 font-semibold leading-tight break-words">
+                        Tourism Reg. No: {company.tourismRegNo}
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -2120,6 +2126,11 @@ function PaymentSectionContent({
           <p className="text-[10.5px] text-slate-500">
             {[company.email, company.phone].filter(Boolean).join(" · ")}
           </p>
+          {company.tourismRegNo && (
+            <p className="text-[10px] text-slate-500 font-medium">
+              Tourism Reg. No: {company.tourismRegNo}
+            </p>
+          )}
         </div>
 
         <div className="text-center space-y-0.5">

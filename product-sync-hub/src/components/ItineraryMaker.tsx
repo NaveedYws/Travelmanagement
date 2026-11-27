@@ -74,6 +74,7 @@ import { toast } from "sonner";
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
 import { api } from "@/lib/api";
+import { normalizeProduct } from "@/lib/packageParser";
 import { useAuth } from "@/hooks/useAuth";
 import { ItineraryPdfDocument, ItineraryPdfData } from "./ItineraryPdfDocument";
 import { cn } from "@/lib/utils";
@@ -248,7 +249,7 @@ export function ItineraryMaker({
   const [packageType, setPackageType] = useState<"Customized" | "Recent Package" | string>("Customized");
   const [selectedRecentPackageId, setSelectedRecentPackageId] = useState<string>("");
   const [catalogPackages, setCatalogPackages] = useState<Product[]>([]);
-  const [storedQuotationsList, setStoredQuotationsList] = useState<SavedQuotation[]>(() => getRecentQuotations(5));
+  const [storedQuotationsList, setStoredQuotationsList] = useState<SavedQuotation[]>(() => getRecentQuotations(10));
   const [tripTitle, setTripTitle] = useState("");
   const [destination, setDestination] = useState("");
   const [startDate, setStartDate] = useState("");
@@ -301,30 +302,34 @@ export function ItineraryMaker({
     return Array.from(set);
   }, [destLibrary]);
 
-  // Sync recent quotations and catalog packages for Recent Package dropdown
+  // Sync recent quotations (Last 10) and catalog packages (Manage Packages) for Recent Package dropdown
   useEffect(() => {
     const handleUpdate = () => {
-      setStoredQuotationsList(getRecentQuotations(5));
+      setStoredQuotationsList(getRecentQuotations(10));
     };
+    if (isOpen) {
+      handleUpdate();
+    }
     window.addEventListener(QUOTATIONS_UPDATED_EVENT, handleUpdate);
     return () => window.removeEventListener(QUOTATIONS_UPDATED_EVENT, handleUpdate);
-  }, []);
+  }, [isOpen]);
 
   useEffect(() => {
-    api?.get?.<{ products: Product[] }>("/api/products/index.php")
+    const endpoint = user?.id ? `/api/products/index.php?user_id=${user.id}` : "/api/products/index.php";
+    api?.get?.<{ products: Product[] }>(endpoint)
       ?.then((res) => {
         if (res && Array.isArray(res.products)) {
-          setCatalogPackages(res.products);
+          setCatalogPackages(res.products.map(normalizeProduct));
         }
       })
       ?.catch(() => {});
-  }, []);
+  }, [user?.id, isOpen]);
 
   const recentPackages = useMemo(() => {
     const list: Array<{
       id: string;
       title: string;
-      subtitle?: string;
+      sourceTag: "Last 10 Quotation" | "Manage Packages";
       daysCount?: number;
       type: "quotation" | "catalog";
       raw: SavedQuotation | Product;
@@ -335,7 +340,7 @@ export function ItineraryMaker({
         list.push({
           id: `q_${q.id || q.quotationRef}`,
           title: q.tripTitle,
-          subtitle: q.clientName ? `Client: ${q.clientName}` : undefined,
+          sourceTag: "Last 10 Quotation",
           daysCount: q.days?.length,
           type: "quotation",
           raw: q,
@@ -344,24 +349,21 @@ export function ItineraryMaker({
       if (list.length >= 10) break;
     }
 
-    if (list.length < 10) {
-      for (const p of catalogPackages) {
-        const title = p.title || p.name;
-        if (title && !list.some((item) => item.title.toLowerCase() === title.toLowerCase())) {
-          list.push({
-            id: `p_${p.id}`,
-            title,
-            subtitle: p.duration ? `Duration: ${p.duration}` : undefined,
-            daysCount: p.itinerary?.length,
-            type: "catalog",
-            raw: p,
-          });
-        }
-        if (list.length >= 5) break;
+    for (const p of catalogPackages) {
+      const title = p.title || p.name;
+      if (title?.trim()) {
+        list.push({
+          id: `p_${p.id}`,
+          title,
+          sourceTag: "Manage Packages",
+          daysCount: p.itinerary?.length,
+          type: "catalog",
+          raw: p,
+        });
       }
     }
 
-    return list.slice(0, 5);
+    return list;
   }, [storedQuotationsList, catalogPackages]);
 
   // 4. Hotels (Pre-saved library + Blank clean start)
@@ -645,11 +647,15 @@ export function ItineraryMaker({
     setMobileMenuOpen(false);
   };
 
-  const loadQuotation = (q: SavedQuotation) => {
-    setQuotationId(q.id);
-    setQuotationRef(q.quotationRef || createQuotationRef());
-    setQuotationDate(q.quotationDate || formatDisplayDate());
-    setValidUntilDate(q.validUntilDate || formatDisplayDate(Date.now() + 30 * 24 * 60 * 60 * 1000));
+  const loadQuotation = (q: SavedQuotation, options?: { preserveClient?: boolean }) => {
+    const preserveClient = Boolean(options?.preserveClient);
+
+    if (!preserveClient) {
+      setQuotationId(q.id);
+      setQuotationRef(q.quotationRef || createQuotationRef());
+      setQuotationDate(q.quotationDate || formatDisplayDate());
+      setValidUntilDate(q.validUntilDate || formatDisplayDate(Date.now() + 30 * 24 * 60 * 60 * 1000));
+    }
     setRateDisplayMode(q.rateDisplayMode || "subtotal");
     setAmountMode(q.amountMode === "manual" ? "manual" : "calculated");
     setManualAmount(
@@ -659,12 +665,14 @@ export function ItineraryMaker({
           ? String(q.finalQuotationTotal || "")
           : ""
     );
-    setClientName(q.clientName || "");
-    setClientEmail(q.clientEmail || "");
-    setClientPhone(q.clientPhone || "");
-    setClientAddress(q.clientAddress || "");
-    const loadedStatus = (q.status as QuotationLeadStatus) || "In Progress";
-    setQuotationStatus(loadedStatus === "Cancel" ? "Canceled" : loadedStatus);
+    if (!preserveClient) {
+      setClientName(q.clientName || "");
+      setClientEmail(q.clientEmail || "");
+      setClientPhone(q.clientPhone || "");
+      setClientAddress(q.clientAddress || "");
+      const loadedStatus = (q.status as QuotationLeadStatus) || "In Progress";
+      setQuotationStatus(loadedStatus === "Cancel" ? "Canceled" : loadedStatus);
+    }
     setAdults(q.adults || "2");
     setChildren(q.children || "0");
     setInfants(q.infants || "0");
@@ -705,7 +713,7 @@ export function ItineraryMaker({
     setGstRate(typeof q.gstRate === "number" ? q.gstRate : 5);
     setTcsRate(typeof q.tcsRate === "number" ? q.tcsRate : 0);
     setDiscountAmount(typeof q.discountAmount === "number" ? q.discountAmount : 0);
-    setIsSaved(true);
+    setIsSaved(!preserveClient);
     setShowPreview(false);
     setShowShareModal(false);
     setMobileMenuOpen(false);
@@ -730,10 +738,11 @@ export function ItineraryMaker({
 
     if (item.type === "quotation") {
       const q = item.raw as SavedQuotation;
-      loadQuotation(q);
+      // Load as a reusable package template only — never overwrite/auto-fill client info or quotation ID
+      loadQuotation(q, { preserveClient: true });
       setPackageType("Recent Package");
       setSelectedRecentPackageId(id);
-      toast.success(`Loaded "${q.tripTitle || "Recent Package"}" into quotation`);
+      toast.success(`Loaded "${q.tripTitle || "Recent Package"}" package details`);
     } else {
       const p = item.raw as Product;
       setTripTitle(p.title || p.name);
@@ -1626,7 +1635,7 @@ export function ItineraryMaker({
         toast.success("Quotation saved successfully!");
       } catch (apiError) {
         console.warn("Backend itinerary sync unavailable, saved locally:", apiError);
-        toast.success("Quotation saved to Last 5 Quotations!");
+        toast.success("Quotation saved to Last 10 Quotations!");
       }
     } catch (error: unknown) {
       toast.error(error instanceof Error ? error.message : "Failed to save draft");
@@ -2186,6 +2195,7 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                         <SelectContent>
                           <SelectItem value="In Progress">In Progress</SelectItem>
                           <SelectItem value="Hold">Hold</SelectItem>
+                          <SelectItem value="Qualified">Qualified</SelectItem>
                           <SelectItem value="Converted">Converted</SelectItem>
                           <SelectItem value="Active">Active</SelectItem>
                           <SelectItem value="Completed">Completed</SelectItem>
@@ -2369,13 +2379,13 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                     ))}
                   </div>
 
-                  {/* Dropdown for Recent Package (Last 5 Packages) */}
+                  {/* Dropdown for Recent Package (Last 10 Quotations & Manage Packages) */}
                   {packageType === "Recent Package" && (
                     <div className="space-y-2 p-3.5 rounded-xl border border-teal-200 bg-teal-50/70 shadow-2xs">
                       <div className="flex items-center justify-between">
                         <Label className="text-xs font-bold text-teal-900 flex items-center gap-1.5">
                           <Sparkles className="w-3.5 h-3.5 text-teal-600" />
-                          Select from Last 5 Packages
+                          Select from Last 10 Quotations &amp; Manage Packages
                         </Label>
                         {(selectedRecentPackageId || tripTitle || days.length > 0) && (
                           <button
@@ -2388,24 +2398,42 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                         )}
                       </div>
                       <select
+                        aria-label="Recent Packages and Manage Packages"
                         value={selectedRecentPackageId}
                         onChange={(e) => handleSelectRecentPackage(e.target.value)}
                         className="w-full h-10 px-3 rounded-xl border border-teal-300 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500 shadow-2xs"
                       >
                         <option value="">
                           {recentPackages.length > 0
-                            ? "-- Choose a Recent Package to Auto-fill --"
-                            : "No recent packages found"}
+                            ? "-- Choose from Last 10 Quotations or Manage Packages --"
+                            : "No saved packages found"}
                         </option>
-                        {recentPackages.map((pkg, idx) => (
-                          <option key={pkg.id} value={pkg.id}>
-                            #{idx + 1}: {pkg.title} {pkg.daysCount ? `(${pkg.daysCount} Days)` : ""} {pkg.subtitle ? `· ${pkg.subtitle}` : ""}
-                          </option>
-                        ))}
+                        {recentPackages.some((pkg) => pkg.type === "quotation") && (
+                          <optgroup label="Last 10 Quotations">
+                            {recentPackages
+                              .filter((pkg) => pkg.type === "quotation")
+                              .map((pkg, idx) => (
+                                <option key={pkg.id} value={pkg.id}>
+                                  #{idx + 1}: {pkg.title} {pkg.daysCount ? `(${pkg.daysCount} Days)` : ""} · Last 10 Quotation
+                                </option>
+                              ))}
+                          </optgroup>
+                        )}
+                        {recentPackages.some((pkg) => pkg.type === "catalog") && (
+                          <optgroup label="Manage Packages">
+                            {recentPackages
+                              .filter((pkg) => pkg.type === "catalog")
+                              .map((pkg, idx) => (
+                                <option key={pkg.id} value={pkg.id}>
+                                  #{idx + 1}: {pkg.title} {pkg.daysCount ? `(${pkg.daysCount} Days)` : ""} · Manage Packages
+                                </option>
+                              ))}
+                          </optgroup>
+                        )}
                       </select>
                       {selectedRecentPackageId && (
                         <p className="text-[11px] text-teal-700 font-medium">
-                          ✓ Package details and day itinerary loaded into the quotation form.
+                          ✓ Package details and day itinerary loaded into the quotation form (client details preserved).
                         </p>
                       )}
                     </div>

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { LeadBoard, LEAD_STATUS_OPTIONS } from "@/components/LeadBoard";
 import { RecentQuotationsPage } from "@/components/RecentQuotationsPage";
 import {
@@ -75,34 +75,52 @@ describe("LeadBoard component and quotation status tracking", () => {
     localStorage.clear();
   });
 
-  it("renders empty state when there are no quotations", () => {
+  it("renders Kanban Board by default and Table empty state when switched to Table", () => {
     render(<LeadBoard />);
     expect(screen.getByText(/Lead Board/i)).toBeInTheDocument();
+    // Default view is Kanban Board
+    expect(screen.getByRole("heading", { name: "Qualified" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Converted" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Active" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Completed" })).toBeInTheDocument();
+
+    // Switching to Table shows table empty state
+    fireEvent.click(screen.getByRole("button", { name: /^Table$/i }));
     expect(screen.getByText(/No leads on the board yet/i)).toBeInTheDocument();
     expect(screen.getByText(/Create Your First Quotation/i)).toBeInTheDocument();
   });
 
-  it("displays client name, date, quoted amount, and status dropdown when quotation is created/downloaded", () => {
+  it("displays client name, date, quoted amount, and status dropdown for Qualified leads while excluding In Progress/Hold", () => {
     saveQuotation(
       makeQuotationInput({
+        id: "draft-in-progress-1",
+        clientName: "Draft Only Lead",
+        status: "In Progress",
+      })
+    );
+    saveQuotation(
+      makeQuotationInput({
+        id: "qualified-lead-1",
         clientName: "Aarav Sharma",
         quotationDate: "14 Nov 2026",
         finalQuotationTotal: 65000,
         tripTitle: "5N/6D Kashmir Paradise",
         destination: "Srinagar & Gulmarg",
-        status: "In Progress",
+        status: "Qualified",
       })
     );
 
     render(<LeadBoard />);
+    fireEvent.click(screen.getByRole("button", { name: /^Table$/i }));
 
+    expect(screen.queryByText("Draft Only Lead")).not.toBeInTheDocument();
     expect(screen.getByText("Aarav Sharma")).toBeInTheDocument();
     expect(screen.getByText("14 Nov 2026")).toBeInTheDocument();
     expect(screen.getAllByText("₹65,000").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("5N/6D Kashmir Paradise")).toBeInTheDocument();
     // Live status dropdown is present
     expect(screen.getAllByRole("combobox").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText("In Progress").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("Qualified").length).toBeGreaterThanOrEqual(1);
   });
 
   it("updates quotation lead status to Hold, Converted, Active, or Cancel via updateQuotationStatus and persists", () => {
@@ -178,7 +196,7 @@ describe("LeadBoard component and quotation status tracking", () => {
     expect(screen.getByText("Ananya Roy")).toBeInTheDocument();
 
     // Filter by Converted
-    const convertedFilterBtn = screen.getByRole("button", { name: /Converted/i });
+    const convertedFilterBtn = screen.getByRole("button", { name: /^Converted \(/i });
     fireEvent.click(convertedFilterBtn);
 
     expect(screen.getByText("Ananya Roy")).toBeInTheDocument();
@@ -200,11 +218,13 @@ describe("LeadBoard component and quotation status tracking", () => {
         id: "lead-open-1",
         clientName: "Kavita Rao",
         tripTitle: "Kerala Backwaters",
+        status: "Qualified",
         finalQuotationTotal: 55000,
       })
     );
 
     render(<LeadBoard onOpenQuotation={onOpenQuotation} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Table$/i }));
 
     const leadRow = screen.getByText("Kavita Rao").closest("tr");
     expect(leadRow).toBeInTheDocument();
@@ -220,6 +240,7 @@ describe("LeadBoard component and quotation status tracking", () => {
       makeQuotationInput({
         id: "lead-del-1",
         clientName: "HOLIDAYS BINDAS",
+        status: "Qualified",
         finalQuotationTotal: 15960,
       })
     );
@@ -245,7 +266,7 @@ describe("LeadBoard component and quotation status tracking", () => {
     confirmSpy.mockRestore();
   });
 
-  it("shows styled AlertDialog modal instead of window.confirm when deleting in Last 5 Quotations", () => {
+  it("shows styled AlertDialog modal instead of window.confirm when deleting in Last 10 Quotations", () => {
     const confirmSpy = vi.spyOn(window, "confirm");
     saveQuotation(
       makeQuotationInput({
@@ -275,4 +296,67 @@ describe("LeadBoard component and quotation status tracking", () => {
 
     confirmSpy.mockRestore();
   });
+
+  it("renders Board view by default with Qualified, Converted, Active, Completed columns, View detail modal, and Add a custom stage card", () => {
+    saveQuotation(
+      makeQuotationInput({
+        id: "board-lead-1",
+        clientName: "Riya Sen",
+        status: "Qualified",
+        startDate: "2026-12-10",
+        endDate: "2026-12-15",
+        finalQuotationTotal: 42000,
+      })
+    );
+    saveQuotation(
+      makeQuotationInput({
+        id: "board-lead-2",
+        clientName: "Aman Verma",
+        status: "Converted",
+        finalQuotationTotal: 88000,
+      })
+    );
+
+    render(<LeadBoard />);
+
+    // Board view is rendered by default with all 4 stages + Add a custom stage card
+    expect(screen.getByRole("heading", { name: "Qualified" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Converted" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Active" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Completed" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Add a custom stage" })).toBeInTheDocument();
+
+    // Board cards do NOT render WhatsApp links; they render View lead details buttons
+    expect(screen.queryByTitle("Message on WhatsApp")).not.toBeInTheDocument();
+    const viewButtons = screen.getAllByRole("button", { name: "View lead details" });
+    expect(viewButtons).toHaveLength(2);
+
+    // Populated leads appear in Qualified and Converted; empty stages show empty states
+    expect(screen.getByText("Riya Sen")).toBeInTheDocument();
+    expect(screen.getByText("Aman Verma")).toBeInTheDocument();
+    expect(screen.getByText("No Active leads")).toBeInTheDocument();
+    expect(screen.getByText("No Completed leads")).toBeInTheDocument();
+
+    // Clicking View on Riya Sen opens Detail Modal with Arrival, Departure, Name, Amount
+    fireEvent.click(viewButtons[0]);
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("Riya Sen")).toBeInTheDocument();
+    expect(within(dialog).getByText("Arrival Date")).toBeInTheDocument();
+    expect(within(dialog).getByText("Departure Date")).toBeInTheDocument();
+    expect(within(dialog).getByText("10 Dec 2026")).toBeInTheDocument();
+    expect(within(dialog).getByText("15 Dec 2026")).toBeInTheDocument();
+    expect(within(dialog).getByText("₹42,000")).toBeInTheDocument();
+    const closeButtons = within(dialog).getAllByRole("button", { name: "Close" });
+    fireEvent.click(closeButtons[0]);
+
+    // Create a custom stage via modal
+    fireEvent.click(screen.getByRole("button", { name: "Add custom stage" }));
+    fireEvent.change(screen.getByLabelText(/Stage Name/i), {
+      target: { value: "Negotiation" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create Stage" }));
+
+    expect(screen.getByRole("heading", { name: "Negotiation" })).toBeInTheDocument();
+    expect(screen.getByText("No Negotiation leads")).toBeInTheDocument();
+  }, 15000);
 });

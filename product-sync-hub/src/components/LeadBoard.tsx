@@ -4,7 +4,7 @@ import {
   QuotationLeadStatus,
 } from "@/lib/types";
 import {
-  getStoredQuotations,
+  getLeadBoardQuotations,
   fetchQuotationsFromDb,
   updateQuotationStatus,
   deleteQuotation,
@@ -33,9 +33,17 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Label } from "@/components/ui/label";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -75,6 +83,9 @@ import {
   Building,
   Plane,
   CreditCard,
+  Info,
+  MoreHorizontal,
+  Eye,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -100,6 +111,14 @@ export const LEAD_STATUS_CONFIG: Record<
     icon: React.ComponentType<{ className?: string }>;
   }
 > = {
+  Qualified: {
+    label: "Qualified",
+    bg: "bg-blue-50 dark:bg-blue-950/60",
+    text: "text-blue-700 dark:text-blue-300",
+    border: "border-blue-200 dark:border-blue-800",
+    dot: "bg-blue-500",
+    icon: Sparkles,
+  },
   "In Progress": {
     label: "In Progress",
     bg: "bg-blue-50 dark:bg-blue-950/60",
@@ -158,19 +177,276 @@ export const LEAD_STATUS_CONFIG: Record<
   },
 };
 
+const CUSTOM_STAGES_STORAGE_KEY = "lead_board_custom_stages";
+
+export interface BoardStageDef {
+  id: string;
+  title: string;
+  info: string;
+  emptyTitle: string;
+  emptyDescription: string;
+  checkedIllustration?: boolean;
+  isCustom?: boolean;
+}
+
+export const DEFAULT_BOARD_STAGES: BoardStageDef[] = [
+  {
+    id: "Qualified",
+    title: "Qualified",
+    info: "Move leads to this stage if they have a strong interest in your package or quotation.",
+    emptyTitle: "No Qualified leads",
+    emptyDescription: "Move leads to this stage if they have a strong interest in your package.",
+    checkedIllustration: false,
+  },
+  {
+    id: "Converted",
+    title: "Converted",
+    info: "Move leads to this stage if they have made an agreement or confirmed their booking.",
+    emptyTitle: "No Converted leads",
+    emptyDescription: "Move leads to this stage if they have made an agreement or booking.",
+    checkedIllustration: true,
+  },
+  {
+    id: "Active",
+    title: "Active",
+    info: "Move leads to this stage when trip bookings and itinerary preparations are active.",
+    emptyTitle: "No Active leads",
+    emptyDescription: "Move leads to this stage when travel preparations or bookings are active.",
+    checkedIllustration: true,
+  },
+  {
+    id: "Completed",
+    title: "Completed",
+    info: "Move leads to this stage once the traveler has completed their trip.",
+    emptyTitle: "No Completed leads",
+    emptyDescription: "Move leads to this stage once the traveler has completed their trip.",
+    checkedIllustration: true,
+  },
+];
+
+function getStatusConfigSafe(status: string) {
+  return (
+    LEAD_STATUS_CONFIG[status] || {
+      label: status,
+      bg: "bg-violet-50 dark:bg-violet-950/60",
+      text: "text-violet-700 dark:text-violet-300",
+      border: "border-violet-200 dark:border-violet-800",
+      dot: "bg-violet-500",
+      icon: Sparkles,
+    }
+  );
+}
+
+function StageEmptyIllustration({ checked = false }: { checked?: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 180 120"
+      className="w-36 h-24 mx-auto mb-3 select-none"
+      fill="none"
+      aria-hidden="true"
+    >
+      {/* Top small gray card */}
+      <rect x="44" y="10" width="92" height="22" rx="6" fill="#E2E8F0" />
+      <circle cx="56" cy="21" r="6" fill="#FFFFFF" />
+      <rect x="68" y="16" width="38" height="4" rx="2" fill="#CBD5E1" />
+      <rect x="68" y="23" width="22" height="3" rx="1.5" fill="#CBD5E1" />
+
+      {/* Middle highlighted blue card */}
+      <rect
+        x="22"
+        y="38"
+        width="136"
+        height="38"
+        rx="10"
+        fill="url(#stageCardGrad)"
+        stroke="#93C5FD"
+        strokeWidth="1"
+      />
+      <circle cx="42" cy="57" r="10" fill="#FFFFFF" />
+      <rect x="60" y="49" width="54" height="6" rx="3" fill="#CBD5E1" />
+      <rect x="60" y="60" width="26" height="5" rx="2.5" fill="#1D4ED8" />
+
+      {/* Optional check badge on top-right of blue card */}
+      {checked && (
+        <g>
+          <circle cx="146" cy="40" r="11" fill="#FFFFFF" stroke="#93C5FD" strokeWidth="1.5" />
+          <path
+            d="M141 40.5L144.5 44L151.5 36.5"
+            stroke="#1D4ED8"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </g>
+      )}
+
+      {/* Bottom small gray card */}
+      <rect x="44" y="84" width="92" height="22" rx="6" fill="#E2E8F0" />
+      <circle cx="56" cy="95" r="6" fill="#FFFFFF" />
+      <rect x="68" y="90" width="38" height="4" rx="2" fill="#CBD5E1" />
+      <rect x="68" y="97" width="22" height="3" rx="1.5" fill="#CBD5E1" />
+
+      <defs>
+        <linearGradient id="stageCardGrad" x1="22" y1="38" x2="158" y2="76" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#EFF6FF" />
+          <stop offset="1" stopColor="#BFDBFE" />
+        </linearGradient>
+      </defs>
+    </svg>
+  );
+}
+
+function CustomStageIllustration() {
+  return (
+    <svg
+      viewBox="0 0 180 124"
+      className="w-36 h-24 mx-auto mb-3 select-none"
+      fill="none"
+      aria-hidden="true"
+    >
+      <rect
+        x="38"
+        y="12"
+        width="104"
+        height="88"
+        rx="4"
+        fill="#FFFFFF"
+        stroke="#60A5FA"
+        strokeWidth="1.4"
+      />
+      {/* Top card inside */}
+      <rect x="48" y="20" width="84" height="22" rx="6" fill="#DBEAFE" />
+      <circle cx="60" cy="31" r="6" fill="#FFFFFF" />
+      <rect x="72" y="26" width="34" height="4" rx="2" fill="#93C5FD" />
+      <rect x="72" y="33" width="16" height="3.5" rx="1.75" fill="#1D4ED8" />
+
+      {/* Middle card inside */}
+      <rect x="48" y="46" width="84" height="22" rx="6" fill="#DBEAFE" />
+      <circle cx="60" cy="57" r="6" fill="#FFFFFF" />
+      <rect x="72" y="52" width="34" height="4" rx="2" fill="#93C5FD" />
+      <rect x="72" y="59" width="16" height="3.5" rx="1.75" fill="#1D4ED8" />
+
+      {/* Bottom slightly offset card */}
+      <rect x="42" y="74" width="90" height="22" rx="6" fill="#BFDBFE" stroke="#93C5FD" strokeWidth="1" />
+      <circle cx="55" cy="85" r="6" fill="#FFFFFF" />
+      <rect x="67" y="80" width="36" height="4" rx="2" fill="#93C5FD" />
+      <rect x="67" y="87" width="18" height="3.5" rx="1.75" fill="#1D4ED8" />
+
+      {/* Cursor arrow */}
+      <path
+        d="M132 82L139 109L145 100L156 98L132 82Z"
+        fill="#475569"
+        stroke="#FFFFFF"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 interface LeadBoardProps {
   onOpenQuotation?: (quotation: SavedQuotation) => void;
   onGoToPayments?: () => void;
 }
 
+export const LEAD_BOARD_PIPELINE_STATUSES: QuotationLeadStatus[] = [
+  "Qualified",
+  "Converted",
+  "Active",
+  "Completed",
+  "Canceled",
+];
+
 export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
-  const [quotations, setQuotations] = useState<SavedQuotation[]>(() => getStoredQuotations());
+  const [quotations, setQuotations] = useState<SavedQuotation[]>(() => getLeadBoardQuotations());
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
-  const [viewMode, setViewMode] = useState<"table" | "board">("table");
+  const [viewMode, setViewMode] = useState<"table" | "board">("board");
   const [sortBy, setSortBy] = useState<"newest" | "oldest" | "amount_desc" | "amount_asc" | "name">("newest");
   const [selectedLead, setSelectedLead] = useState<SavedQuotation | null>(null);
   const [leadPendingDelete, setLeadPendingDelete] = useState<SavedQuotation | null>(null);
+  const [customStages, setCustomStages] = useState<BoardStageDef[]>(() => {
+    try {
+      const raw = localStorage.getItem(CUSTOM_STAGES_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {}
+    return [];
+  });
+  const [addStageOpen, setAddStageOpen] = useState(false);
+  const [newStageName, setNewStageName] = useState("");
+  const [newStageDesc, setNewStageDesc] = useState("");
+  const [draggedLeadId, setDraggedLeadId] = useState<string | null>(null);
+  const [dragOverStageId, setDragOverStageId] = useState<string | null>(null);
+
+  const boardStages = useMemo(
+    () => [...DEFAULT_BOARD_STAGES, ...customStages],
+    [customStages]
+  );
+
+  const allStatusOptions = useMemo(() => {
+    const combined: string[] = [
+      ...LEAD_BOARD_PIPELINE_STATUSES,
+      ...customStages.map((s) => s.title),
+    ];
+    return Array.from(new Set(combined));
+  }, [customStages]);
+
+  const handleCreateCustomStage = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newStageName.trim();
+    if (!trimmed) {
+      toast.error("Please enter a stage name");
+      return;
+    }
+    const exists = boardStages.some(
+      (s) => s.title.toLowerCase() === trimmed.toLowerCase()
+    );
+    if (exists) {
+      toast.error(`Stage "${trimmed}" already exists`);
+      return;
+    }
+
+    const newStage: BoardStageDef = {
+      id: trimmed,
+      title: trimmed,
+      info: newStageDesc.trim() || `Custom pipeline stage: ${trimmed}.`,
+      emptyTitle: `No ${trimmed} leads`,
+      emptyDescription:
+        newStageDesc.trim() ||
+        `Move leads to ${trimmed} to track them at this stage.`,
+      checkedIllustration: false,
+      isCustom: true,
+    };
+
+    const updated = [...customStages, newStage];
+    setCustomStages(updated);
+    try {
+      localStorage.setItem(CUSTOM_STAGES_STORAGE_KEY, JSON.stringify(updated));
+    } catch {}
+    setNewStageName("");
+    setNewStageDesc("");
+    setAddStageOpen(false);
+    toast.success(`Custom stage "${trimmed}" added`);
+  };
+
+  const handleDeleteCustomStage = (stageId: string) => {
+    const updated = customStages.filter((s) => s.id !== stageId);
+    setCustomStages(updated);
+    try {
+      localStorage.setItem(CUSTOM_STAGES_STORAGE_KEY, JSON.stringify(updated));
+    } catch {}
+    // Move any leads on deleted custom stage back to Qualified
+    quotations.forEach((q) => {
+      if (q.status === stageId) {
+        updateQuotationStatus(q.id, "Qualified");
+      }
+    });
+    setQuotations(getLeadBoardQuotations());
+    toast.success(`Stage "${stageId}" removed`);
+  };
 
   // Sync with Database & localStorage & custom quotation events
   useEffect(() => {
@@ -179,7 +455,7 @@ export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
 
   useEffect(() => {
     const handleUpdate = () => {
-      setQuotations(getStoredQuotations());
+      setQuotations(getLeadBoardQuotations());
     };
     handleUpdate();
     window.addEventListener(QUOTATIONS_UPDATED_EVENT, handleUpdate);
@@ -195,9 +471,7 @@ export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
     const lead = quotations.find((q) => q.id === id);
     const updated = updateQuotationStatus(id, newStatus);
     if (updated) {
-      setQuotations((prev) =>
-        prev.map((q) => (q.id === id ? { ...q, status: newStatus, updatedAt: updated.updatedAt } : q))
-      );
+      setQuotations(getLeadBoardQuotations());
       if (selectedLead?.id === id) {
         setSelectedLead((prev) => (prev ? { ...prev, status: newStatus } : null));
       }
@@ -230,8 +504,7 @@ export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
   const metrics = useMemo(() => {
     const total = quotations.length;
     const totalValue = quotations.reduce((acc, q) => acc + (Number(q.finalQuotationTotal) || 0), 0);
-    const inProgressCount = quotations.filter((q) => (q.status || "In Progress") === "In Progress").length;
-    const holdCount = quotations.filter((q) => q.status === "Hold").length;
+    const qualifiedCount = quotations.filter((q) => q.status === "Qualified").length;
     const convertedCount = quotations.filter((q) => q.status === "Converted").length;
     const activeCount = quotations.filter((q) => q.status === "Active").length;
     const completedCount = quotations.filter((q) => q.status === "Completed").length;
@@ -245,8 +518,7 @@ export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
     return {
       total,
       totalValue,
-      inProgressCount,
-      holdCount,
+      qualifiedCount,
       convertedCount,
       activeCount,
       completedCount,
@@ -417,7 +689,7 @@ export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
       </div>
 
       {/* KPI Metric Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         {/* Total Pipeline Value */}
         <div
           onClick={() => setStatusFilter("all")}
@@ -436,51 +708,31 @@ export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
             ₹{metrics.totalValue.toLocaleString("en-IN")}
           </div>
           <p className="text-[11px] text-slate-400 mt-1">
-            {metrics.total} quotations
+            {metrics.total} leads
           </p>
         </div>
 
-        {/* 1. In Progress */}
+        {/* 1. Qualified */}
         <div
-          onClick={() => setStatusFilter("In Progress")}
+          onClick={() => setStatusFilter("Qualified")}
           className={cn(
             "bg-white dark:bg-[#0e131f] p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-[0_1px_3px_rgba(0,0,0,0.03)] cursor-pointer hover:border-blue-300 dark:hover:border-blue-700 transition-all",
-            statusFilter === "In Progress" && "ring-2 ring-blue-500"
+            statusFilter === "Qualified" && "ring-2 ring-blue-500"
           )}
         >
           <div className="flex items-center justify-between mb-1.5">
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">1. In Progress</span>
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">1. Qualified</span>
             <div className="w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center">
-              <Clock className="w-3.5 h-3.5" />
+              <Sparkles className="w-3.5 h-3.5" />
             </div>
           </div>
           <div className="text-xl font-extrabold text-blue-600 dark:text-blue-400 tracking-tight tabular-nums">
-            {metrics.inProgressCount}
+            {metrics.qualifiedCount}
           </div>
-          <p className="text-[11px] text-slate-400 mt-1">Pending client decision</p>
+          <p className="text-[11px] text-slate-400 mt-1">Ready for conversion</p>
         </div>
 
-        {/* 2. Hold */}
-        <div
-          onClick={() => setStatusFilter("Hold")}
-          className={cn(
-            "bg-white dark:bg-[#0e131f] p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-[0_1px_3px_rgba(0,0,0,0.03)] cursor-pointer hover:border-blue-300 dark:hover:border-blue-700 transition-all",
-            statusFilter === "Hold" && "ring-2 ring-blue-500"
-          )}
-        >
-          <div className="flex items-center justify-between mb-1.5">
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">2. Hold</span>
-            <div className="w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center">
-              <PauseCircle className="w-3.5 h-3.5" />
-            </div>
-          </div>
-          <div className="text-xl font-extrabold text-blue-600 dark:text-blue-400 tracking-tight tabular-nums">
-            {metrics.holdCount}
-          </div>
-          <p className="text-[11px] text-slate-400 mt-1">On hold / follow up</p>
-        </div>
-
-        {/* 3. Converted */}
+        {/* 2. Converted */}
         <div
           onClick={() => setStatusFilter("Converted")}
           className={cn(
@@ -489,7 +741,7 @@ export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
           )}
         >
           <div className="flex items-center justify-between mb-1.5">
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">3. Converted</span>
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">2. Converted</span>
             <div className="w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center">
               <CheckCircle2 className="w-3.5 h-3.5" />
             </div>
@@ -502,7 +754,7 @@ export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
           </p>
         </div>
 
-        {/* 4. Active */}
+        {/* 3. Active */}
         <div
           onClick={() => setStatusFilter("Active")}
           className={cn(
@@ -511,7 +763,7 @@ export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
           )}
         >
           <div className="flex items-center justify-between mb-1.5">
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">4. Active</span>
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">3. Active</span>
             <div className="w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center">
               <Sparkles className="w-3.5 h-3.5" />
             </div>
@@ -522,7 +774,7 @@ export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
           <p className="text-[11px] text-slate-400 mt-1">Actively engaged</p>
         </div>
 
-        {/* 5. Completed */}
+        {/* 4. Completed */}
         <div
           onClick={() => setStatusFilter("Completed")}
           className={cn(
@@ -531,7 +783,7 @@ export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
           )}
         >
           <div className="flex items-center justify-between mb-1.5">
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">5. Completed</span>
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">4. Completed</span>
             <div className="w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center">
               <CheckCheck className="w-3.5 h-3.5" />
             </div>
@@ -542,7 +794,7 @@ export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
           <p className="text-[11px] text-slate-400 mt-1">Trip concluded</p>
         </div>
 
-        {/* 6. Canceled */}
+        {/* 5. Canceled */}
         <div
           onClick={() => setStatusFilter("Canceled")}
           className={cn(
@@ -551,7 +803,7 @@ export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
           )}
         >
           <div className="flex items-center justify-between mb-1.5">
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">6. Canceled</span>
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">5. Canceled</span>
             <div className="w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center">
               <XCircle className="w-3.5 h-3.5" />
             </div>
@@ -589,13 +841,13 @@ export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
           >
             All ({quotations.length})
           </button>
-          {LEAD_STATUS_OPTIONS.map((st) => {
+          {allStatusOptions.map((st) => {
             const count = quotations.filter((q) => {
-              const s = (q.status as QuotationLeadStatus) || "In Progress";
+              const s = (q.status as QuotationLeadStatus) || "Qualified";
               if (st === "Canceled") return s === "Canceled" || s === "Cancel";
               return s === st;
             }).length;
-            const cfg = LEAD_STATUS_CONFIG[st];
+            const cfg = getStatusConfigSafe(st);
             const isSelected = statusFilter === st;
             return (
               <button
@@ -634,8 +886,262 @@ export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
         </div>
       </div>
 
-      {/* Main Content Area: Table vs Board */}
-      {filteredQuotations.length === 0 ? (
+      {/* Main Content Area: Board vs Table */}
+      {viewMode === "board" ? (
+        /* ================= KANBAN BOARD VIEW (Qualified, Converted, Active, Completed + Custom Stages) ================= */
+        <div className="bg-sky-50/50 dark:bg-slate-950/40 p-3 sm:p-4 rounded-2xl border border-slate-200/70 dark:border-slate-800">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 items-stretch">
+            {boardStages.map((stage) => {
+              const columnLeads = filteredQuotations.filter((q) => {
+                const s = (q.status as QuotationLeadStatus) || "Qualified";
+                return s === stage.id;
+              });
+              const isDragOver = dragOverStageId === stage.id;
+
+              return (
+                <div
+                  key={stage.id}
+                  data-board-stage={stage.id}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    if (dragOverStageId !== stage.id) setDragOverStageId(stage.id);
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverStageId === stage.id) setDragOverStageId(null);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDragOverStageId(null);
+                    const leadId = e.dataTransfer.getData("text/plain") || draggedLeadId;
+                    if (leadId) {
+                      handleStatusChange(leadId, stage.id as QuotationLeadStatus);
+                    }
+                    setDraggedLeadId(null);
+                  }}
+                  className={cn(
+                    "bg-white dark:bg-[#0e131f] rounded-xl p-4 border shadow-[0_1px_3px_rgba(0,0,0,0.04)] min-h-[420px] flex flex-col transition-all",
+                    isDragOver
+                      ? "border-blue-500 ring-2 ring-blue-400/50 bg-blue-50/30 dark:bg-blue-950/20"
+                      : "border-slate-200/90 dark:border-slate-800"
+                  )}
+                >
+                  {/* Column Header matching reference UI */}
+                  <div className="flex items-center justify-between gap-2 pb-3 shrink-0">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <h3 className="text-[15px] font-bold text-slate-900 dark:text-slate-100 truncate">
+                        {stage.title}
+                      </h3>
+                      <span
+                        title={stage.info}
+                        aria-label={`${stage.title} stage info`}
+                        className="text-slate-700 dark:text-slate-300 inline-flex items-center cursor-help shrink-0"
+                      >
+                        <Info className="w-3.5 h-3.5 fill-slate-700 text-white dark:fill-slate-300 dark:text-slate-900" />
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 tabular-nums">
+                        {columnLeads.length}
+                      </span>
+
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <button
+                            type="button"
+                            aria-label={`${stage.title} stage options`}
+                            className="p-1 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 dark:text-slate-400 transition-colors cursor-pointer"
+                          >
+                            <MoreHorizontal className="w-4 h-4" />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="text-xs">
+                          <DropdownMenuItem
+                            onClick={() => {
+                              setStatusFilter(stage.id);
+                              setViewMode("table");
+                            }}
+                          >
+                            View {stage.title} in Table
+                          </DropdownMenuItem>
+                          {stage.isCustom && (
+                            <DropdownMenuItem
+                              className="text-rose-600 focus:text-rose-600"
+                              onClick={() => handleDeleteCustomStage(stage.id)}
+                            >
+                              Delete stage
+                            </DropdownMenuItem>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  </div>
+
+                  {/* Column Body: Empty Illustration vs Lead Cards */}
+                  {columnLeads.length === 0 ? (
+                    <div className="flex-1 flex flex-col items-center justify-center text-center px-2 py-6">
+                      <StageEmptyIllustration checked={stage.checkedIllustration} />
+                      <p className="text-[15px] font-bold text-slate-900 dark:text-slate-100">
+                        {stage.emptyTitle}
+                      </p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed max-w-[215px]">
+                        {stage.emptyDescription}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5 flex-1 overflow-y-auto max-h-[620px] pr-0.5">
+                      {columnLeads.map((lead) => {
+                        const totalAmount = Number(lead.finalQuotationTotal) || 0;
+                        const currentLeadStatus = (
+                          lead.status === "Cancel"
+                            ? "Canceled"
+                            : (lead.status as string) || "In Progress"
+                        );
+                        return (
+                          <Card
+                            key={lead.id}
+                            draggable
+                            onDragStart={(e) => {
+                              setDraggedLeadId(lead.id);
+                              e.dataTransfer.setData("text/plain", lead.id);
+                            }}
+                            onDragEnd={() => {
+                              setDraggedLeadId(null);
+                              setDragOverStageId(null);
+                            }}
+                            onClick={() => setSelectedLead(lead)}
+                            className="bg-slate-50/70 dark:bg-slate-900/60 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-2xs hover:shadow-md hover:border-blue-300 dark:hover:border-blue-700 transition-all duration-150 cursor-pointer group"
+                          >
+                            <CardContent className="p-3 space-y-2.5">
+                              {/* Card Top: Client Name & Quotation Date */}
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate group-hover:text-blue-600 transition-colors">
+                                    {lead.clientName || "Untitled Client"}
+                                  </h4>
+                                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                                    {lead.tripTitle || lead.destination || "Custom Quotation"}
+                                  </p>
+                                </div>
+                                <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                                  {lead.quotationDate || formatDate(lead.createdAt)}
+                                </span>
+                              </div>
+
+                              {/* Destination & Pax tags */}
+                              {(lead.destination || lead.adults) && (
+                                <div className="flex items-center gap-1.5 flex-wrap text-[11px] text-slate-500">
+                                  {lead.destination && (
+                                    <span className="inline-flex items-center gap-1 bg-white dark:bg-slate-800 px-2 py-0.5 rounded border border-slate-200/70 dark:border-slate-700 text-[10px] font-medium text-slate-700 dark:text-slate-300">
+                                      <MapPin className="w-2.5 h-2.5" />
+                                      {lead.destination}
+                                    </span>
+                                  )}
+                                  {lead.adults && (
+                                    <span className="bg-white dark:bg-slate-800 px-2 py-0.5 rounded border border-slate-200/70 dark:border-slate-700 text-[10px] font-medium text-slate-700 dark:text-slate-300">
+                                      {lead.adults} Pax
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+
+                              {/* Quoted Price + Quick Actions */}
+                              <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-2">
+                                <div>
+                                  <span className="text-[10px] text-slate-400 block font-medium">Quoted Amount</span>
+                                  <span className="text-sm font-extrabold text-slate-900 dark:text-white tabular-nums">
+                                    ₹{totalAmount.toLocaleString("en-IN")}
+                                  </span>
+                                </div>
+
+                                <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedLead(lead)}
+                                    className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors"
+                                    title="View lead details"
+                                    aria-label="View lead details"
+                                  >
+                                    <Eye className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (onOpenQuotation) {
+                                        onOpenQuotation(lead);
+                                      } else {
+                                        setSelectedLead(lead);
+                                      }
+                                    }}
+                                    className="p-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 hover:bg-blue-100 transition-colors"
+                                    title="Open Quotation"
+                                    aria-label="Open Quotation"
+                                  >
+                                    <ChevronRight className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => handleDeleteLead(lead.id, e)}
+                                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/60 transition-colors"
+                                    title="Delete quotation lead"
+                                    aria-label="Delete quotation lead"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+
+                              {/* Status changer dropdown on Card */}
+                              <div className="pt-0.5" onClick={(e) => e.stopPropagation()}>
+                                <Select
+                                  value={currentLeadStatus}
+                                  onValueChange={(newStatus: QuotationLeadStatus) =>
+                                    handleStatusChange(lead.id, newStatus)
+                                  }
+                                >
+                                  <SelectTrigger className="h-7 text-[11px] font-semibold rounded-lg bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 w-full">
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {allStatusOptions.map((opt) => (
+                                      <SelectItem key={opt} value={opt} className="text-xs">
+                                        {opt}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                              </div>
+                            </CardContent>
+                          </Card>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {/* Add a custom stage Card matching reference UI */}
+            <div className="bg-white dark:bg-[#0e131f] rounded-xl p-5 border border-slate-200/90 dark:border-slate-800 shadow-[0_1px_3px_rgba(0,0,0,0.04)] min-h-[420px] flex flex-col items-center justify-center text-center">
+              <CustomStageIllustration />
+              <h3 className="text-[15px] font-bold text-slate-900 dark:text-slate-100">
+                Add a custom stage
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed max-w-[220px]">
+                You can create a custom stage to keep track of key outcomes ahead of conversion.
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setAddStageOpen(true)}
+                className="mt-4 bg-[#0a66c2] hover:bg-[#004182] text-white text-xs font-semibold px-4 h-9 rounded-lg shadow-xs cursor-pointer"
+              >
+                Add custom stage
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : filteredQuotations.length === 0 ? (
         <div className="text-center py-16 bg-white dark:bg-[#0e131f] rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 p-8 space-y-4">
           <div className="w-14 h-14 rounded-2xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center mx-auto">
             <Kanban className="w-7 h-7" />
@@ -675,7 +1181,7 @@ export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
             />
           )}
         </div>
-      ) : viewMode === "table" ? (
+      ) : (
         /* ================= TABLE VIEW ================= */
         <div className="bg-white dark:bg-[#0e131f] rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden">
           <div className="overflow-x-auto">
@@ -706,7 +1212,7 @@ export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
                 {filteredQuotations.map((lead) => {
                   const rawStatus = (lead.status as QuotationLeadStatus) || "In Progress";
                   const currentStatus = (rawStatus === "Cancel" ? "Canceled" : rawStatus) as QuotationLeadStatus;
-                  const cfg = LEAD_STATUS_CONFIG[currentStatus] || LEAD_STATUS_CONFIG["In Progress"];
+                  const cfg = getStatusConfigSafe(currentStatus);
                   const initial = (lead.clientName?.[0] || lead.tripTitle?.[0] || "L").toUpperCase();
                   const totalAmount = Number(lead.finalQuotationTotal) || 0;
 
@@ -814,8 +1320,8 @@ export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
                             </div>
                           </SelectTrigger>
                           <SelectContent>
-                            {LEAD_STATUS_OPTIONS.map((opt) => {
-                              const itemCfg = LEAD_STATUS_CONFIG[opt];
+                            {allStatusOptions.map((opt) => {
+                              const itemCfg = getStatusConfigSafe(opt);
                               return (
                                 <SelectItem key={opt} value={opt} className="text-xs font-medium cursor-pointer">
                                   <div className="flex items-center gap-2">
@@ -877,159 +1383,14 @@ export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
             </Table>
           </div>
         </div>
-      ) : (
-        /* ================= KANBAN BOARD VIEW ================= */
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 items-start">
-          {LEAD_STATUS_OPTIONS.map((statusKey) => {
-            const columnLeads = filteredQuotations.filter((q) => {
-              const s = (q.status as QuotationLeadStatus) || "In Progress";
-              if (statusKey === "Canceled") return s === "Canceled" || s === "Cancel";
-              return s === statusKey;
-            });
-            const cfg = LEAD_STATUS_CONFIG[statusKey];
-            const colTotalValue = columnLeads.reduce(
-              (sum, q) => sum + (Number(q.finalQuotationTotal) || 0),
-              0
-            );
-
-            return (
-              <div
-                key={statusKey}
-                className="bg-slate-100/70 dark:bg-[#0c101a] rounded-2xl p-3 border border-slate-200/80 dark:border-slate-800 space-y-3 min-h-[420px] flex flex-col"
-              >
-                {/* Column Header */}
-                <div className="flex items-center justify-between pb-2 border-b border-slate-200/80 dark:border-slate-800 shrink-0">
-                  <div className="flex items-center gap-2">
-                    <span className={cn("w-2.5 h-2.5 rounded-full", cfg.dot)} />
-                    <h3 className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                      {statusKey}
-                    </h3>
-                    <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
-                      {columnLeads.length}
-                    </span>
-                  </div>
-                  <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400 tabular-nums">
-                    ₹{colTotalValue.toLocaleString("en-IN")}
-                  </span>
-                </div>
-
-                {/* Column Cards */}
-                <div className="space-y-2.5 flex-1 overflow-y-auto max-h-[680px] pr-0.5">
-                  {columnLeads.length === 0 ? (
-                    <div className="p-4 text-center border border-dashed border-slate-200 dark:border-slate-800 rounded-xl text-slate-400 text-xs">
-                      No leads in {statusKey}
-                    </div>
-                  ) : (
-                    columnLeads.map((lead) => {
-                      const totalAmount = Number(lead.finalQuotationTotal) || 0;
-                      return (
-                        <Card
-                          key={lead.id}
-                          onClick={() => {
-                            if (onOpenQuotation) {
-                              onOpenQuotation(lead);
-                            } else {
-                              setSelectedLead(lead);
-                            }
-                          }}
-                          className="bg-white dark:bg-[#0e131f] rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-xs hover:shadow-md transition-all duration-150 cursor-pointer group"
-                        >
-                          <CardContent className="p-3.5 space-y-3">
-                            {/* Card Top: Client Name & Quotation Date */}
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="min-w-0">
-                                <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate group-hover:text-blue-600 transition-colors">
-                                  {lead.clientName || "Untitled Client"}
-                                </h4>
-                                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                                  {lead.tripTitle || lead.destination || "Custom Quotation"}
-                                </p>
-                              </div>
-                              <span className="text-[10px] font-mono text-slate-400 shrink-0">
-                                {lead.quotationDate || formatDate(lead.createdAt)}
-                              </span>
-                            </div>
-
-                            {/* Destination & Pax tags */}
-                            <div className="flex items-center gap-1.5 flex-wrap text-[11px] text-slate-500">
-                              {lead.destination && (
-                                <span className="inline-flex items-center gap-1 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded text-[10px] font-medium text-slate-700 dark:text-slate-300">
-                                  <MapPin className="w-2.5 h-2.5" />
-                                  {lead.destination}
-                                </span>
-                              )}
-                              {lead.adults && (
-                                <span className="bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded text-[10px] font-medium text-slate-700 dark:text-slate-300">
-                                  {lead.adults} Pax
-                                </span>
-                              )}
-                            </div>
-
-                            {/* Quoted Price */}
-                            <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between">
-                              <div>
-                                <span className="text-[10px] text-slate-400 block font-medium">Quoted Amount</span>
-                                <span className="text-sm font-extrabold text-slate-900 dark:text-white tabular-nums">
-                                  ₹{totalAmount.toLocaleString("en-IN")}
-                                </span>
-                              </div>
-
-                              {/* Reopen Action Button */}
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  if (onOpenQuotation) {
-                                    onOpenQuotation(lead);
-                                  } else {
-                                    setSelectedLead(lead);
-                                  }
-                                }}
-                                className="p-1 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 hover:bg-blue-100 transition-colors"
-                                title="Open Quotation"
-                              >
-                                <ChevronRight className="w-4 h-4" />
-                              </button>
-                            </div>
-
-                            {/* Status changer dropdown on Card */}
-                            <div className="pt-1" onClick={(e) => e.stopPropagation()}>
-                              <Select
-                                value={statusKey}
-                                onValueChange={(newStatus: QuotationLeadStatus) =>
-                                  handleStatusChange(lead.id, newStatus)
-                                }
-                              >
-                                <SelectTrigger className="h-7 text-[11px] font-semibold rounded-lg bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 w-full">
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {LEAD_STATUS_OPTIONS.map((opt) => (
-                                    <SelectItem key={opt} value={opt} className="text-xs">
-                                      {opt}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                            </div>
-                          </CardContent>
-                        </Card>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
       )}
 
-      {/* Selected Lead Modal (for quick inspection if not reopening studio) */}
+      {/* Selected Lead Modal (Quick View with Arrival, Departure, Name, Amount & Actions) */}
       {selectedLead && (
         <Dialog open={Boolean(selectedLead)} onOpenChange={(open) => !open && setSelectedLead(null)}>
           <DialogContent className="max-w-md rounded-2xl p-6 bg-white dark:bg-[#0e131f] border-slate-200 dark:border-slate-800">
             <DialogHeader>
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between pr-6">
                 <Badge variant="outline" className="font-mono text-[10px]">
                   {selectedLead.quotationRef || "QUOTATION"}
                 </Badge>
@@ -1037,11 +1398,11 @@ export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
                   <span
                     className={cn(
                       "w-2 h-2 rounded-full",
-                      LEAD_STATUS_CONFIG[(selectedLead.status as QuotationLeadStatus) || "In Progress"]?.dot
+                      getStatusConfigSafe((selectedLead.status as string) || "Qualified").dot
                     )}
                   />
                   <span className="text-xs font-semibold">
-                    {selectedLead.status || "In Progress"}
+                    {selectedLead.status || "Qualified"}
                   </span>
                 </div>
               </div>
@@ -1057,18 +1418,64 @@ export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
               {/* Quoted Amount Highlight */}
               <div className="bg-slate-50 dark:bg-slate-900 p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
                 <div>
-                  <span className="text-slate-400 block text-[11px] font-medium">Quoted Total</span>
+                  <span className="text-slate-400 block text-[11px] font-medium">Quoted Amount</span>
                   <span className="text-xl font-extrabold text-slate-900 dark:text-white">
                     ₹{(Number(selectedLead.finalQuotationTotal) || 0).toLocaleString("en-IN")}
                   </span>
                 </div>
                 <div className="text-right">
-                  <span className="text-slate-400 block text-[11px] font-medium">Date</span>
+                  <span className="text-slate-400 block text-[11px] font-medium">Quotation Date</span>
                   <span className="font-semibold text-slate-700 dark:text-slate-300">
                     {selectedLead.quotationDate || formatDate(selectedLead.createdAt)}
                   </span>
                 </div>
               </div>
+
+              {/* Arrival & Departure Dates + Travelers */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-blue-50/40 dark:bg-blue-950/20">
+                  <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                    <Calendar className="w-3 h-3 text-blue-500" />
+                    Arrival Date
+                  </span>
+                  <p className="font-bold text-slate-900 dark:text-slate-100 mt-1">
+                    {selectedLead.startDate ? formatDate(selectedLead.startDate) : "Not set"}
+                  </p>
+                </div>
+                <div className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-blue-50/40 dark:bg-blue-950/20">
+                  <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                    <Calendar className="w-3 h-3 text-blue-500" />
+                    Departure Date
+                  </span>
+                  <p className="font-bold text-slate-900 dark:text-slate-100 mt-1">
+                    {selectedLead.endDate ? formatDate(selectedLead.endDate) : "Not set"}
+                  </p>
+                </div>
+              </div>
+
+              {/* Pax / Rooms / Meal Plan */}
+              {(selectedLead.adults || selectedLead.roomsCount || selectedLead.mealPlan) && (
+                <div className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40 grid grid-cols-2 gap-2">
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Travelers</span>
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">
+                      {selectedLead.adults || "2"} Adults
+                      {Number(selectedLead.children) > 0 ? `, ${selectedLead.children} Children` : ""}
+                      {Number(selectedLead.infants) > 0 ? `, ${selectedLead.infants} Infants` : ""}
+                    </span>
+                  </div>
+                  {(selectedLead.roomsCount || selectedLead.mealPlan) && (
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Stay &amp; Meals</span>
+                      <span className="font-semibold text-slate-800 dark:text-slate-200 truncate block">
+                        {[selectedLead.roomsCount ? `${selectedLead.roomsCount} Room(s)` : "", selectedLead.mealPlan]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Contact details */}
               <div className="space-y-2">
@@ -1101,7 +1508,7 @@ export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
                   value={
                     selectedLead.status === "Cancel"
                       ? "Canceled"
-                      : (selectedLead.status as QuotationLeadStatus) || "In Progress"
+                      : (selectedLead.status as QuotationLeadStatus) || "Qualified"
                   }
                   onValueChange={(val: QuotationLeadStatus) => handleStatusChange(selectedLead.id, val)}
                 >
@@ -1109,7 +1516,7 @@ export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {LEAD_STATUS_OPTIONS.map((opt) => (
+                    {allStatusOptions.map((opt) => (
                       <SelectItem key={opt} value={opt} className="text-xs">
                         {opt}
                       </SelectItem>
@@ -1120,30 +1527,30 @@ export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
 
               {/* Action Buttons */}
               <div className="flex items-center gap-2.5 pt-3">
-                <a
-                  href={getWhatsAppLink(selectedLead)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex-1"
-                >
-                  <Button variant="outline" size="sm" className="w-full text-xs gap-1.5 border-emerald-300 text-emerald-700 hover:bg-emerald-50">
-                    <MessageCircle className="w-3.5 h-3.5" />
-                    WhatsApp
-                  </Button>
-                </a>
                 <Button
+                  type="button"
+                  variant="outline"
                   size="sm"
-                  onClick={() => {
-                    if (onOpenQuotation) {
-                      onOpenQuotation(selectedLead);
-                      setSelectedLead(null);
-                    }
-                  }}
-                  className="flex-1 text-xs gap-1.5 bg-blue-600 hover:bg-blue-700 text-white"
+                  onClick={() => setSelectedLead(null)}
+                  className="flex-1 text-xs"
                 >
-                  <FileText className="w-3.5 h-3.5" />
-                  Edit Quotation
+                  Close
                 </Button>
+                {onOpenQuotation && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      const lead = selectedLead;
+                      setSelectedLead(null);
+                      onOpenQuotation(lead);
+                    }}
+                    className="flex-1 text-xs gap-1.5 bg-blue-600 hover:bg-blue-700 text-white"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    Edit Quotation
+                  </Button>
+                )}
               </div>
             </div>
           </DialogContent>
@@ -1181,6 +1588,79 @@ export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Add Custom Stage Modal */}
+      <Dialog
+        open={addStageOpen}
+        onOpenChange={(open) => {
+          setAddStageOpen(open);
+          if (!open) {
+            setNewStageName("");
+            setNewStageDesc("");
+          }
+        }}
+      >
+        <DialogContent className="max-w-md rounded-2xl bg-white dark:bg-[#0e131f] border-slate-200 dark:border-slate-800">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold text-slate-900 dark:text-slate-100">
+              Add a custom stage
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-500 dark:text-slate-400">
+              Create a custom pipeline stage to keep track of key outcomes ahead of conversion.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleCreateCustomStage} className="space-y-4 py-1">
+            <div className="space-y-1.5">
+              <Label htmlFor="custom-stage-name" className="text-xs font-semibold">
+                Stage Name *
+              </Label>
+              <Input
+                id="custom-stage-name"
+                value={newStageName}
+                onChange={(e) => setNewStageName(e.target.value)}
+                placeholder="e.g. Negotiation, Follow Up, Visa Pending"
+                maxLength={40}
+                required
+                className="h-9 text-xs"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="custom-stage-desc" className="text-xs font-semibold">
+                Description (Optional)
+              </Label>
+              <Input
+                id="custom-stage-desc"
+                value={newStageDesc}
+                onChange={(e) => setNewStageDesc(e.target.value)}
+                placeholder="e.g. Move leads here while finalizing itinerary pricing."
+                maxLength={120}
+                className="h-9 text-xs"
+              />
+            </div>
+
+            <DialogFooter className="gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setAddStageOpen(false)}
+                className="text-xs"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                className="text-xs bg-[#0a66c2] hover:bg-[#004182] text-white"
+              >
+                Create Stage
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

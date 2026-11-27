@@ -85,6 +85,36 @@ export function getRecentQuotations(limit = 5): SavedQuotation[] {
 }
 
 /**
+ * Quotations in the initial queue ("In Progress" or "Hold") belong in Last 10 Quotations.
+ */
+export function isRecentQueueQuotation(q: SavedQuotation): boolean {
+  const status = q.status || "In Progress";
+  return status === "In Progress" || status === "Hold";
+}
+
+/**
+ * Quotations promoted to "Qualified" (or beyond: Converted, Active, Completed, Canceled, custom) belong in Lead Board.
+ */
+export function isLeadBoardQuotation(q: SavedQuotation): boolean {
+  const status = q.status || "In Progress";
+  return status !== "In Progress" && status !== "Hold";
+}
+
+/**
+ * Returns up to `limit` most recent quotations that are still in "In Progress" or "Hold" (default: 10).
+ */
+export function getRecentQueueQuotations(limit = 10): SavedQuotation[] {
+  return getStoredQuotations().filter(isRecentQueueQuotation).slice(0, limit);
+}
+
+/**
+ * Returns all quotations promoted to Lead Board ("Qualified" and subsequent stages).
+ */
+export function getLeadBoardQuotations(): SavedQuotation[] {
+  return getStoredQuotations().filter(isLeadBoardQuotation);
+}
+
+/**
  * Background async save to database API
  */
 async function apiSaveQuotation(quotation: SavedQuotation): Promise<SavedQuotation | null> {
