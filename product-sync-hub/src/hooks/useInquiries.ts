@@ -30,7 +30,7 @@ export function useInquiries(userId?: number | string) {
 
   const addInquiry = useMutation({
     mutationFn: async (inquiryData: {
-      product_id: string | number;
+      product_id: string | number | null;
       customer_name: string;
       contact_no: string;
       address?: string | null;
@@ -50,7 +50,7 @@ export function useInquiries(userId?: number | string) {
 
   const bulkImport = useMutation({
     mutationFn: async (leads: Array<{
-      product_id: string | number;
+      product_id: string | number | null;
       customer_name: string;
       contact_no: string;
       address?: string | null;

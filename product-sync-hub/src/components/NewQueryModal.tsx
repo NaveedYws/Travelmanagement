@@ -35,7 +35,7 @@ import {
 } from "lucide-react";
 
 export interface NewQueryPayload {
-  product_id: string | number;
+  product_id: string | number | null;
   customer_name: string;
   contact_no: string;
   email?: string | null;
@@ -110,7 +110,7 @@ export function NewQueryModal({
     }
 
     const productIdToUse =
-      selectedProductId || (products.length > 0 ? String(products[0].id) : "1");
+      selectedProductId || (products.length > 0 ? String(products[0].id) : null);
 
     setIsSubmitting(true);
     try {

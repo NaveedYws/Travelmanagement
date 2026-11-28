@@ -359,4 +359,87 @@ describe("LeadBoard component and quotation status tracking", () => {
     expect(screen.getByRole("heading", { name: "Negotiation" })).toBeInTheDocument();
     expect(screen.getByText("No Negotiation leads")).toBeInTheDocument();
   }, 15000);
+
+  it("filters leads by Today, Yesterday, Last 7 Days, and Calendar date picker", () => {
+    const now = new Date();
+    const todayIso = now.toISOString();
+    const yesterdayDate = new Date(now);
+    yesterdayDate.setDate(yesterdayDate.getDate() - 1);
+    const fiveDaysAgoDate = new Date(now);
+    fiveDaysAgoDate.setDate(fiveDaysAgoDate.getDate() - 5);
+    const twentyDaysAgoDate = new Date(now);
+    twentyDaysAgoDate.setDate(twentyDaysAgoDate.getDate() - 20);
+
+    const seed = [
+      {
+        ...makeQuotationInput({ id: "lead-today", clientName: "Today Lead", status: "Qualified" }),
+        createdAt: todayIso,
+        updatedAt: todayIso,
+      },
+      {
+        ...makeQuotationInput({ id: "lead-yesterday", clientName: "Yesterday Lead", status: "Qualified" }),
+        createdAt: yesterdayDate.toISOString(),
+        updatedAt: yesterdayDate.toISOString(),
+      },
+      {
+        ...makeQuotationInput({ id: "lead-5days", clientName: "Five Days Lead", status: "Active" }),
+        createdAt: fiveDaysAgoDate.toISOString(),
+        updatedAt: fiveDaysAgoDate.toISOString(),
+      },
+      {
+        ...makeQuotationInput({ id: "lead-20days", clientName: "Old Lead", status: "Converted" }),
+        createdAt: twentyDaysAgoDate.toISOString(),
+        updatedAt: twentyDaysAgoDate.toISOString(),
+      },
+    ];
+    localStorage.setItem("travel_quotations_v1", JSON.stringify(seed));
+
+    render(<LeadBoard />);
+
+    // All Dates shows all 4
+    expect(screen.getByText("Today Lead")).toBeInTheDocument();
+    expect(screen.getByText("Yesterday Lead")).toBeInTheDocument();
+    expect(screen.getByText("Five Days Lead")).toBeInTheDocument();
+    expect(screen.getByText("Old Lead")).toBeInTheDocument();
+
+    // Today
+    fireEvent.click(screen.getByRole("button", { name: "Today" }));
+    expect(screen.getByText("Today Lead")).toBeInTheDocument();
+    expect(screen.queryByText("Yesterday Lead")).not.toBeInTheDocument();
+    expect(screen.queryByText("Five Days Lead")).not.toBeInTheDocument();
+    expect(screen.queryByText("Old Lead")).not.toBeInTheDocument();
+
+    // Yesterday
+    fireEvent.click(screen.getByRole("button", { name: "Yesterday" }));
+    expect(screen.queryByText("Today Lead")).not.toBeInTheDocument();
+    expect(screen.getByText("Yesterday Lead")).toBeInTheDocument();
+    expect(screen.queryByText("Five Days Lead")).not.toBeInTheDocument();
+    expect(screen.queryByText("Old Lead")).not.toBeInTheDocument();
+
+    // Last 7 Days
+    fireEvent.click(screen.getByRole("button", { name: "Last 7 Days" }));
+    expect(screen.getByText("Today Lead")).toBeInTheDocument();
+    expect(screen.getByText("Yesterday Lead")).toBeInTheDocument();
+    expect(screen.getByText("Five Days Lead")).toBeInTheDocument();
+    expect(screen.queryByText("Old Lead")).not.toBeInTheDocument();
+
+    // Calendar popover opens and allows selecting today's date
+    fireEvent.click(screen.getByRole("button", { name: /Calendar/i }));
+    const todayGridBtn = screen.getAllByRole("gridcell").find((cell) => {
+      return (
+        !cell.hasAttribute("disabled") &&
+        cell.textContent?.trim() === String(now.getDate()) &&
+        !cell.className.includes("day-outside")
+      );
+    });
+    expect(todayGridBtn).toBeTruthy();
+    fireEvent.click(todayGridBtn!);
+
+    expect(screen.getByText("Today Lead")).toBeInTheDocument();
+    expect(screen.queryByText("Yesterday Lead")).not.toBeInTheDocument();
+
+    // All Dates restores everything
+    fireEvent.click(screen.getByRole("button", { name: "All Dates" }));
+    expect(screen.getByText("Old Lead")).toBeInTheDocument();
+  });
 });

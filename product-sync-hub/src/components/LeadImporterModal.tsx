@@ -110,7 +110,7 @@ export function LeadImporterModal({
       return;
     }
 
-    const productIdToUse = selectedProductId || (products.length > 0 ? products[0].id : "1");
+    const productIdToUse = selectedProductId || (products.length > 0 ? String(products[0].id) : null);
 
     setIsSubmitting(true);
     try {
@@ -155,7 +155,7 @@ export function LeadImporterModal({
 
   return (
     <Dialog open={open} onOpenChange={(val) => { if (!val) handleReset(); onOpenChange(val); }}>
-      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="w-[95vw] max-w-3xl max-h-[90vh] overflow-y-auto overflow-x-hidden">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-xl font-bold">
             <Layers className="w-5 h-5 text-primary" />
@@ -166,7 +166,7 @@ export function LeadImporterModal({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-5 py-2">
+        <div className="space-y-5 py-2 min-w-0">
           {/* Package Assignment & Defaults */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-muted/40 p-4 rounded-xl border">
             <div className="space-y-1.5">
@@ -272,14 +272,14 @@ export function LeadImporterModal({
             </div>
           ) : (
             /* Parsed Preview Section */
-            <div className="space-y-4">
+            <div className="space-y-4 min-w-0">
               <div className="flex flex-wrap items-center justify-between gap-3 p-3 bg-muted/40 rounded-xl border">
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 min-w-0">
                   <div className="w-10 h-10 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
                     <CheckCircle2 className="w-5 h-5" />
                   </div>
-                  <div>
-                    <div className="flex items-center gap-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="font-semibold text-sm truncate max-w-[200px]">{parseResult.fileName}</span>
                       {getSourceBadge(parseResult.detectedSource)}
                     </div>
@@ -295,11 +295,11 @@ export function LeadImporterModal({
               </div>
 
               {parseResult.errors.length > 0 && (
-                <div className="flex items-start gap-2 text-xs text-amber-700 bg-amber-50 dark:bg-amber-950/40 dark:text-amber-300 p-3 rounded-lg border border-amber-200 dark:border-amber-800">
+                <div className="flex items-start gap-2 text-xs text-amber-700 bg-amber-50 dark:bg-amber-950/40 dark:text-amber-300 p-3 rounded-lg border border-amber-200 dark:border-amber-800 max-h-28 overflow-y-auto">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <div>
+                  <div className="min-w-0 break-words">
                     <span className="font-semibold">Parsing Notice: </span>
-                    {parseResult.errors.join(", ")}
+                    {parseResult.errors.join(" • ")}
                   </div>
                 </div>
               )}
@@ -310,7 +310,7 @@ export function LeadImporterModal({
                   <span>Lead Preview (First 5 of {parseResult.totalFound})</span>
                   <span>Auto-Mapped Fields</span>
                 </div>
-                <div className="max-h-60 overflow-y-auto">
+                <div className="max-h-60 overflow-auto w-full">
                   <Table>
                     <TableHeader>
                       <TableRow className="text-xs bg-muted/20">
@@ -324,10 +324,10 @@ export function LeadImporterModal({
                     <TableBody>
                       {parseResult.leads.slice(0, 5).map((lead, idx) => (
                         <TableRow key={idx} className="text-xs">
-                          <TableCell className="font-medium">{lead.customer_name}</TableCell>
-                          <TableCell className="font-mono text-primary">{lead.contact_no}</TableCell>
-                          <TableCell className="text-muted-foreground">{lead.email || "—"}</TableCell>
-                          <TableCell className="text-muted-foreground">{lead.address || "—"}</TableCell>
+                          <TableCell className="font-medium max-w-[140px] truncate">{lead.customer_name}</TableCell>
+                          <TableCell className="font-mono text-primary max-w-[130px] truncate">{lead.contact_no}</TableCell>
+                          <TableCell className="text-muted-foreground max-w-[160px] truncate">{lead.email || "—"}</TableCell>
+                          <TableCell className="text-muted-foreground max-w-[140px] truncate">{lead.address || "—"}</TableCell>
                           <TableCell className="max-w-[200px] truncate text-muted-foreground">
                             {lead.campaign_name ? (
                               <Badge variant="outline" className="text-[10px] mr-1.5 py-0">
@@ -347,7 +347,7 @@ export function LeadImporterModal({
 
           {/* Sample Templates Helper */}
           <div className="border-t pt-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-primary" /> Need a sample template to format your leads?
               </span>

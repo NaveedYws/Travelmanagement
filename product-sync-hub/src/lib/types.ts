@@ -260,7 +260,8 @@ export interface Product {
 
 export interface Inquiry {
   id: string;
-  product_id: string;
+  user_id?: string | number | null;
+  product_id: string | null;
   customer_name: string;
   address: string | null;
   contact_no: string;
@@ -277,7 +278,7 @@ export interface Inquiry {
   products?: {
     name: string;
     category: string | null;
-  };
+  } | null;
 }
 
 export interface DestinationDayTemplate {

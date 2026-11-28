@@ -86,7 +86,12 @@ import {
   Info,
   MoreHorizontal,
   Eye,
+  X,
 } from "lucide-react";
+import { format, startOfDay, endOfDay, subDays } from "date-fns";
+import { DateRange } from "react-day-picker";
+import { Calendar as CalendarPicker } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { ItineraryMaker } from "./ItineraryMaker";
@@ -357,10 +362,22 @@ export const LEAD_BOARD_PIPELINE_STATUSES: QuotationLeadStatus[] = [
   "Canceled",
 ];
 
+export type LeadDateFilter = "all" | "today" | "yesterday" | "last7days" | "custom";
+
+function getLeadDate(lead: SavedQuotation): Date | null {
+  const raw = lead.createdAt || lead.updatedAt || lead.quotationDate;
+  if (!raw) return null;
+  const parsed = new Date(raw);
+  return isNaN(parsed.getTime()) ? null : parsed;
+}
+
 export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
   const [quotations, setQuotations] = useState<SavedQuotation[]>(() => getLeadBoardQuotations());
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [dateFilter, setDateFilter] = useState<LeadDateFilter>("all");
+  const [customDateRange, setCustomDateRange] = useState<DateRange | undefined>(undefined);
+  const [calendarOpen, setCalendarOpen] = useState(false);
   const [viewMode, setViewMode] = useState<"table" | "board">("board");
   const [sortBy, setSortBy] = useState<"newest" | "oldest" | "amount_desc" | "amount_asc" | "name">("newest");
   const [selectedLead, setSelectedLead] = useState<SavedQuotation | null>(null);
@@ -500,18 +517,50 @@ export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
     toast.success("Lead quotation removed");
   };
 
+  // Date-filtered quotations (used by KPI cards, status pill counts, and board/table)
+  const dateFilteredQuotations = useMemo(() => {
+    if (dateFilter === "all") return quotations;
+
+    const now = new Date();
+    let rangeStart: Date | null = null;
+    let rangeEnd: Date | null = null;
+
+    if (dateFilter === "today") {
+      rangeStart = startOfDay(now);
+      rangeEnd = endOfDay(now);
+    } else if (dateFilter === "yesterday") {
+      const yest = subDays(now, 1);
+      rangeStart = startOfDay(yest);
+      rangeEnd = endOfDay(yest);
+    } else if (dateFilter === "last7days") {
+      rangeStart = startOfDay(subDays(now, 6));
+      rangeEnd = endOfDay(now);
+    } else if (dateFilter === "custom" && customDateRange?.from) {
+      rangeStart = startOfDay(customDateRange.from);
+      rangeEnd = endOfDay(customDateRange.to || customDateRange.from);
+    }
+
+    if (!rangeStart || !rangeEnd) return quotations;
+
+    return quotations.filter((q) => {
+      const d = getLeadDate(q);
+      if (!d) return false;
+      return d >= rangeStart! && d <= rangeEnd!;
+    });
+  }, [quotations, dateFilter, customDateRange]);
+
   // KPI Metrics Calculation
   const metrics = useMemo(() => {
-    const total = quotations.length;
-    const totalValue = quotations.reduce((acc, q) => acc + (Number(q.finalQuotationTotal) || 0), 0);
-    const qualifiedCount = quotations.filter((q) => q.status === "Qualified").length;
-    const convertedCount = quotations.filter((q) => q.status === "Converted").length;
-    const activeCount = quotations.filter((q) => q.status === "Active").length;
-    const completedCount = quotations.filter((q) => q.status === "Completed").length;
-    const cancelCount = quotations.filter((q) => q.status === "Canceled" || q.status === "Cancel").length;
+    const total = dateFilteredQuotations.length;
+    const totalValue = dateFilteredQuotations.reduce((acc, q) => acc + (Number(q.finalQuotationTotal) || 0), 0);
+    const qualifiedCount = dateFilteredQuotations.filter((q) => q.status === "Qualified").length;
+    const convertedCount = dateFilteredQuotations.filter((q) => q.status === "Converted").length;
+    const activeCount = dateFilteredQuotations.filter((q) => q.status === "Active").length;
+    const completedCount = dateFilteredQuotations.filter((q) => q.status === "Completed").length;
+    const cancelCount = dateFilteredQuotations.filter((q) => q.status === "Canceled" || q.status === "Cancel").length;
 
     const conversionRate = total > 0 ? Math.round((convertedCount / total) * 100) : 0;
-    const convertedValue = quotations
+    const convertedValue = dateFilteredQuotations
       .filter((q) => q.status === "Converted" || q.status === "Completed")
       .reduce((acc, q) => acc + (Number(q.finalQuotationTotal) || 0), 0);
 
@@ -526,11 +575,11 @@ export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
       conversionRate,
       convertedValue,
     };
-  }, [quotations]);
+  }, [dateFilteredQuotations]);
 
   // Filter & Search
   const filteredQuotations = useMemo(() => {
-    return quotations
+    return dateFilteredQuotations
       .filter((q) => {
         // Status filter
         const currentStatus = (q.status as QuotationLeadStatus) || "In Progress";
@@ -580,7 +629,7 @@ export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
         }
         return 0;
       });
-  }, [quotations, searchQuery, statusFilter, sortBy]);
+  }, [dateFilteredQuotations, searchQuery, statusFilter, sortBy]);
 
   // Format date helper
   const formatDate = (dateStr?: string) => {
@@ -816,73 +865,189 @@ export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white dark:bg-[#0e131f] p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800">
-        {/* Search Input */}
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <Input
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search leads by client name, trip title, destination, phone, quotation ref..."
-            className="pl-9 h-9 text-xs rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900"
-          />
+      <div className="bg-white dark:bg-[#0e131f] p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          {/* Search Input */}
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search leads by client name, trip title, destination, phone, quotation ref..."
+              className="pl-9 h-9 text-xs rounded-xl border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900"
+            />
+          </div>
+
+          {/* Filter Pills */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0">
+            <button
+              onClick={() => setStatusFilter("all")}
+              className={cn(
+                "px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition-all cursor-pointer",
+                statusFilter === "all"
+                  ? "bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-xs"
+                  : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200"
+              )}
+            >
+              All ({dateFilteredQuotations.length})
+            </button>
+            {allStatusOptions.map((st) => {
+              const count = dateFilteredQuotations.filter((q) => {
+                const s = (q.status as QuotationLeadStatus) || "Qualified";
+                if (st === "Canceled") return s === "Canceled" || s === "Cancel";
+                return s === st;
+              }).length;
+              const cfg = getStatusConfigSafe(st);
+              const isSelected = statusFilter === st;
+              return (
+                <button
+                  key={st}
+                  onClick={() => setStatusFilter(st)}
+                  className={cn(
+                    "px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition-all cursor-pointer flex items-center gap-1.5",
+                    isSelected
+                      ? cn(cfg.bg, cfg.text, cfg.border, "border shadow-xs")
+                      : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
+                  )}
+                >
+                  <span className={cn("w-1.5 h-1.5 rounded-full", cfg.dot)} />
+                  <span>{st}</span>
+                  <span className="text-[10px] opacity-75 font-mono">({count})</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Sort Selector */}
+          <div className="shrink-0 flex items-center gap-2">
+            <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
+            <Select value={sortBy} onValueChange={(val: any) => setSortBy(val)}>
+              <SelectTrigger className="h-9 text-xs w-[170px] rounded-xl border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+                <SelectValue placeholder="Sort by" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="newest">Newest First</SelectItem>
+                <SelectItem value="oldest">Oldest First</SelectItem>
+                <SelectItem value="amount_desc">Amount: High to Low</SelectItem>
+                <SelectItem value="amount_asc">Amount: Low to High</SelectItem>
+                <SelectItem value="name">Client Name (A-Z)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         </div>
 
-        {/* Filter Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0">
-          <button
-            onClick={() => setStatusFilter("all")}
-            className={cn(
-              "px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition-all cursor-pointer",
-              statusFilter === "all"
-                ? "bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-xs"
-                : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200"
-            )}
-          >
-            All ({quotations.length})
-          </button>
-          {allStatusOptions.map((st) => {
-            const count = quotations.filter((q) => {
-              const s = (q.status as QuotationLeadStatus) || "Qualified";
-              if (st === "Canceled") return s === "Canceled" || s === "Cancel";
-              return s === st;
-            }).length;
-            const cfg = getStatusConfigSafe(st);
-            const isSelected = statusFilter === st;
-            return (
+        {/* Date Filter Bar: All Dates, Today, Yesterday, Last 7 Days & Calendar Picker */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-100 dark:border-slate-800/80">
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Lead date filters">
+            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1 mr-1">
+              <Calendar className="w-3.5 h-3.5 text-blue-500" />
+              <span>Date:</span>
+            </span>
+
+            {(
+              [
+                { id: "all", label: "All Dates" },
+                { id: "today", label: "Today" },
+                { id: "yesterday", label: "Yesterday" },
+                { id: "last7days", label: "Last 7 Days" },
+              ] as const
+            ).map((preset) => (
               <button
-                key={st}
-                onClick={() => setStatusFilter(st)}
+                key={preset.id}
+                type="button"
+                onClick={() => {
+                  setDateFilter(preset.id);
+                  setCustomDateRange(undefined);
+                }}
                 className={cn(
-                  "px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition-all cursor-pointer flex items-center gap-1.5",
-                  isSelected
-                    ? cn(cfg.bg, cfg.text, cfg.border, "border shadow-xs")
-                    : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700"
+                  "px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer",
+                  dateFilter === preset.id
+                    ? "bg-blue-600 text-white shadow-xs"
+                    : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
                 )}
               >
-                <span className={cn("w-1.5 h-1.5 rounded-full", cfg.dot)} />
-                <span>{st}</span>
-                <span className="text-[10px] opacity-75 font-mono">({count})</span>
+                {preset.label}
               </button>
-            );
-          })}
-        </div>
+            ))}
 
-        {/* Sort Selector */}
-        <div className="shrink-0 flex items-center gap-2">
-          <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
-          <Select value={sortBy} onValueChange={(val: any) => setSortBy(val)}>
-            <SelectTrigger className="h-9 text-xs w-[170px] rounded-xl border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
-              <SelectValue placeholder="Sort by" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="newest">Newest First</SelectItem>
-              <SelectItem value="oldest">Oldest First</SelectItem>
-              <SelectItem value="amount_desc">Amount: High to Low</SelectItem>
-              <SelectItem value="amount_asc">Amount: Low to High</SelectItem>
-              <SelectItem value="name">Client Name (A-Z)</SelectItem>
-            </SelectContent>
-          </Select>
+            {/* Calendar Custom Date / Range Picker */}
+            <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  className={cn(
+                    "px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer inline-flex items-center gap-1.5 border",
+                    dateFilter === "custom" && customDateRange?.from
+                      ? "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/70 dark:text-blue-300 dark:border-blue-800 shadow-xs"
+                      : "bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  )}
+                >
+                  <Calendar className="w-3.5 h-3.5" />
+                  <span>
+                    {dateFilter === "custom" && customDateRange?.from
+                      ? customDateRange.to &&
+                        customDateRange.to.toDateString() !== customDateRange.from.toDateString()
+                        ? `${format(customDateRange.from, "dd MMM")} – ${format(customDateRange.to, "dd MMM yyyy")}`
+                        : format(customDateRange.from, "dd MMM yyyy")
+                      : "Calendar"}
+                  </span>
+                </button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0" align="start">
+                <CalendarPicker
+                  mode="range"
+                  selected={customDateRange}
+                  onSelect={(range) => {
+                    setCustomDateRange(range);
+                    if (range?.from) {
+                      setDateFilter("custom");
+                    } else {
+                      setDateFilter("all");
+                    }
+                  }}
+                  numberOfMonths={1}
+                  initialFocus
+                />
+                <div className="px-3 py-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 text-xs">
+                  <span className="text-muted-foreground">
+                    {customDateRange?.from
+                      ? customDateRange.to &&
+                        customDateRange.to.toDateString() !== customDateRange.from.toDateString()
+                        ? `${format(customDateRange.from, "dd MMM")} – ${format(customDateRange.to, "dd MMM yyyy")}`
+                        : format(customDateRange.from, "dd MMM yyyy")
+                      : "Pick a date or range"}
+                  </span>
+                  {customDateRange?.from && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCustomDateRange(undefined);
+                        setDateFilter("all");
+                        setCalendarOpen(false);
+                      }}
+                      className="text-blue-600 hover:underline font-semibold cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              </PopoverContent>
+            </Popover>
+          </div>
+
+          {dateFilter !== "all" && (
+            <button
+              type="button"
+              onClick={() => {
+                setDateFilter("all");
+                setCustomDateRange(undefined);
+              }}
+              className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+            >
+              <X className="w-3 h-3" />
+              <span>Clear date ({dateFilteredQuotations.length} shown)</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -1148,23 +1313,25 @@ export function LeadBoard({ onOpenQuotation, onGoToPayments }: LeadBoardProps) {
           </div>
           <div>
             <h3 className="text-slate-900 dark:text-slate-100 font-bold text-base">
-              {searchQuery.trim() || statusFilter !== "all"
+              {searchQuery.trim() || statusFilter !== "all" || dateFilter !== "all"
                 ? "No matching quotation leads found"
                 : "No leads on the board yet"}
             </h3>
             <p className="text-slate-400 text-xs mt-1 max-w-md mx-auto">
-              {searchQuery.trim() || statusFilter !== "all"
-                ? "Try clearing the search query or changing your status filter."
+              {searchQuery.trim() || statusFilter !== "all" || dateFilter !== "all"
+                ? "Try clearing the search query or changing your status or date filter."
                 : "When you create and download a quotation from Create Quotation, it will automatically appear here with client name, quotation date, quoted amount, and real-time status tracking."}
             </p>
           </div>
-          {searchQuery.trim() || statusFilter !== "all" ? (
+          {searchQuery.trim() || statusFilter !== "all" || dateFilter !== "all" ? (
             <Button
               variant="outline"
               size="sm"
               onClick={() => {
                 setSearchQuery("");
                 setStatusFilter("all");
+                setDateFilter("all");
+                setCustomDateRange(undefined);
               }}
               className="text-xs rounded-xl"
             >

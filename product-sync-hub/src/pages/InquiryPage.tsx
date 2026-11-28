@@ -93,13 +93,14 @@ export default function InquiryPage() {
 
     setSubmitting(true);
     try {
-      // Pick product ID or default to first product
-      let productId = selectedProduct;
+      // Pick product ID or leave null for general inquiry
+      let productId: string | null = selectedProduct;
       if (!productId || productId === "custom") {
-        productId = products.length > 0 ? String(products[0].id) : "1";
+        productId = products.length > 0 ? String(products[0].id) : null;
       }
 
       await api.post("/api/inquiries/index.php", {
+        user_id: userId,
         product_id: productId,
         customer_name: name.trim(),
         contact_no: phone.trim(),

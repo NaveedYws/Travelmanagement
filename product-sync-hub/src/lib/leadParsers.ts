@@ -35,19 +35,41 @@ function normalizeKey(key: string): string {
 }
 
 /**
- * Finds the value from a row whose key matches any of the candidate keywords
+ * Finds the value from a row whose key matches any of the candidate keywords.
+ * Evaluates candidates in priority order, checking exact matches first before substring matches,
+ * while ignoring common false-positive keys (e.g. "ip_address" for "address", "campaign_name" for "name").
  */
-function findValue(row: Record<string, any>, candidates: string[]): string {
+function findValue(
+  row: Record<string, any>,
+  candidates: string[],
+  excludeSubstrings: string[] = []
+): string {
+  const entries = Object.entries(row).filter(
+    ([k, val]) => k !== "__parsed_extra" && val !== null && val !== undefined && String(val).trim() !== ""
+  );
   const normCandidates = candidates.map(normalizeKey);
-  for (const [key, val] of Object.entries(row)) {
-    if (val === null || val === undefined || val === "") continue;
-    const normKey = normalizeKey(key);
-    for (const cand of normCandidates) {
-      if (normKey === cand || normKey.includes(cand)) {
+  const normExcludes = excludeSubstrings.map(normalizeKey);
+
+  // Pass 1: exact normalized key match in candidate priority order
+  for (const cand of normCandidates) {
+    for (const [key, val] of entries) {
+      if (normalizeKey(key) === cand) {
         return String(val).trim();
       }
     }
   }
+
+  // Pass 2: substring match in candidate priority order (skipping excluded keys)
+  for (const cand of normCandidates) {
+    for (const [key, val] of entries) {
+      const normKey = normalizeKey(key);
+      if (normExcludes.some((ex) => normKey.includes(ex))) continue;
+      if (normKey.includes(cand)) {
+        return String(val).trim();
+      }
+    }
+  }
+
   return "";
 }
 
@@ -87,7 +109,11 @@ export function normalizeRowsToLeads(rows: Record<string, any>[], platformOverri
 
   for (const row of rows) {
     // Determine Customer Name
-    let customerName = findValue(row, ["full_name", "fullname", "user_name", "username", "customer_name", "customername", "name", "client_name", "client"]);
+    let customerName = findValue(
+      row,
+      ["full_name", "fullname", "user_name", "username", "customer_name", "customername", "client_name", "contact_name", "lead_name", "name", "client"],
+      ["campaign", "adname", "adset", "adgroup", "formname", "pagename", "filename"]
+    );
     if (!customerName) {
       const firstName = findValue(row, ["first_name", "firstname", "first"]);
       const lastName = findValue(row, ["last_name", "lastname", "last"]);
@@ -97,15 +123,23 @@ export function normalizeRowsToLeads(rows: Record<string, any>[], platformOverri
     }
 
     // Determine Contact Number / Phone
-    let contactNo = findValue(row, ["phone_number", "phonenumber", "user_phone_number", "phone", "contact_no", "contact", "mobile_number", "mobile", "whatsapp", "cell"]);
+    let contactNo = findValue(
+      row,
+      ["phone_number", "phonenumber", "user_phone_number", "phone", "contact_no", "contact", "mobile_number", "mobile", "whatsapp", "cell"],
+      ["contactname"]
+    );
     // Clean phone number: remove quotes, spaces, keep + and digits
     contactNo = contactNo.replace(/['"\s]/g, "");
 
     // Determine Email
     const email = findValue(row, ["email_address", "email", "user_email", "mail"]);
 
-    // Determine City / Address
-    let address = findValue(row, ["street_address", "address", "city", "location", "destination", "postal_code", "zip_code"]);
+    // Determine City / Address (exclude IP/Email/MAC addresses)
+    let address = findValue(
+      row,
+      ["street_address", "address", "city", "location", "destination", "postal_code", "zip_code"],
+      ["ipaddress", "emailaddress", "macaddress", "userip", "remoteip"]
+    );
     const city = findValue(row, ["city"]);
     if (city && address && !address.includes(city)) {
       address = `${address}, ${city}`;
@@ -120,11 +154,12 @@ export function normalizeRowsToLeads(rows: Record<string, any>[], platformOverri
     // Gather any additional custom questions / answers from Meta/Google Lead Forms
     const extraInfo: string[] = [];
     for (const [k, v] of Object.entries(row)) {
-      if (!v) continue;
+      if (!v || k === "__parsed_extra") continue;
       const nk = normalizeKey(k);
       const isKnown = [
         "fullname", "firstname", "lastname", "name", "userphone", "phonenumber", "phone", "contact", "mobile",
-        "email", "useremail", "address", "city", "postalcode", "campaignname", "campaign", "adname", "adgroupname", "id", "createdtime"
+        "email", "useremail", "address", "city", "postalcode", "campaignname", "campaign", "adname", "adgroupname",
+        "id", "createdtime", "ipaddress", "userip", "useragent", "referrer", "pageurl", "formid", "adid", "adsetid", "campaignid", "leadid"
       ].some(known => nk.includes(known));
 
       if (!isKnown && typeof v === "string" && v.trim().length > 0 && v.length < 200) {
@@ -156,6 +191,43 @@ export function normalizeRowsToLeads(rows: Record<string, any>[], platformOverri
   return leads;
 }
 
+function summarizeCsvErrors(errors: Papa.ParseError[], hasLeads: boolean): string[] {
+  if (!errors || errors.length === 0) return [];
+
+  const fieldMismatchCount = errors.filter(
+    (e) => e.code === "TooManyFields" || e.code === "TooFewFields"
+  ).length;
+  const otherErrors = errors.filter(
+    (e) => e.code !== "TooManyFields" && e.code !== "TooFewFields"
+  );
+
+  const summaries: string[] = [];
+  if (fieldMismatchCount > 0) {
+    summaries.push(
+      hasLeads
+        ? `${fieldMismatchCount} row${fieldMismatchCount === 1 ? "" : "s"} had extra or missing columns — extra fields were skipped.`
+        : `${fieldMismatchCount} row${fieldMismatchCount === 1 ? "" : "s"} had mismatched column counts.`
+    );
+  }
+
+  const counts = new Map<string, number>();
+  for (const err of otherErrors) {
+    counts.set(err.message, (counts.get(err.message) || 0) + 1);
+  }
+
+  let shown = 0;
+  for (const [msg, count] of counts.entries()) {
+    if (shown >= 3) {
+      summaries.push(`+${counts.size - shown} more notice(s)`);
+      break;
+    }
+    summaries.push(count > 1 ? `${msg} (${count} rows)` : msg);
+    shown++;
+  }
+
+  return summaries;
+}
+
 /**
  * Parse a CSV file (Meta Ads, Google Ads, or Custom CSV)
  */
@@ -176,7 +248,7 @@ export async function parseCsvFile(file: File): Promise<ParseResult> {
             detectedSource: detectedSource === "meta_ads" ? "Meta Ads (Facebook/Instagram)" : detectedSource === "google_ads" ? "Google Ads" : "CSV Spreadsheet",
             fileName: file.name,
             totalFound: leads.length,
-            errors: results.errors.map(e => e.message),
+            errors: summarizeCsvErrors(results.errors, leads.length > 0),
           });
         } catch (err: any) {
           resolve({
