@@ -140,6 +140,7 @@ export function HotelManager({
   const [hotelRoomsInput, setHotelRoomsInput] = useState("Deluxe Room, Super Deluxe Room, Executive Suite");
   const [hotelImage, setHotelImage] = useState("");
   const [hotelStarRating, setHotelStarRating] = useState("3 Star");
+  const [isStarDropdownOpen, setIsStarDropdownOpen] = useState(false);
   const [hotelMealPlan, setHotelMealPlan] = useState("CP (Breakfast Included)");
   const [hotelRate, setHotelRate] = useState<number | "">("");
   const [hotelAmenities, setHotelAmenities] = useState("");
@@ -148,24 +149,26 @@ export function HotelManager({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const roomDropdownRef = useRef<HTMLDivElement>(null);
+  const starDropdownRef = useRef<HTMLDivElement>(null);
 
-  // Close room dropdown when clicking outside
+  // Close dropdowns when clicking outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (
-        roomDropdownRef.current &&
-        !roomDropdownRef.current.contains(event.target as Node)
-      ) {
+      const target = event.target as Node;
+      if (roomDropdownRef.current && !roomDropdownRef.current.contains(target)) {
         setIsRoomDropdownOpen(false);
       }
+      if (starDropdownRef.current && !starDropdownRef.current.contains(target)) {
+        setIsStarDropdownOpen(false);
+      }
     };
-    if (isRoomDropdownOpen) {
+    if (isRoomDropdownOpen || isStarDropdownOpen) {
       document.addEventListener("mousedown", handleClickOutside);
     }
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
     };
-  }, [isRoomDropdownOpen]);
+  }, [isRoomDropdownOpen, isStarDropdownOpen]);
 
   const loadData = () => {
     const list = getStoredHotels();
@@ -308,6 +311,7 @@ export function HotelManager({
     setShowRawRoomsInput(false);
     setHotelImage("");
     setHotelStarRating("3 Star");
+    setIsStarDropdownOpen(false);
     setHotelMealPlan("CP (Breakfast Included)");
     setHotelRate("");
     setHotelAmenities("");
@@ -327,6 +331,7 @@ export function HotelManager({
     setShowRawRoomsInput(false);
     setHotelImage(h.imageUrl || "");
     setHotelStarRating(h.starRating || "3 Star");
+    setIsStarDropdownOpen(false);
     setHotelMealPlan(h.defaultMealPlan || "CP (Breakfast Included)");
     setHotelRate(h.defaultRatePerNight || "");
     setHotelAmenities(h.amenities || "");
@@ -352,7 +357,7 @@ export function HotelManager({
       city: hotelCity.trim(),
       rooms: finalRooms,
       imageUrl: hotelImage.trim(),
-      starRating: hotelStarRating,
+      starRating: hotelStarRating.trim() || "3 Star",
       defaultMealPlan: hotelMealPlan,
       defaultRatePerNight: typeof hotelRate === "number" ? hotelRate : 0,
       amenities: hotelAmenities.trim(),
@@ -689,22 +694,90 @@ export function HotelManager({
                   />
                 </div>
 
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                <div className="space-y-1.5" ref={starDropdownRef}>
+                  <Label
+                    htmlFor="hotel-star-rating-input"
+                    className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5"
+                  >
                     <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
                     <span>Star Rating / Class</span>
                   </Label>
-                  <select
-                    value={hotelStarRating}
-                    onChange={(e) => setHotelStarRating(e.target.value)}
-                    className="w-full h-10 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 text-xs text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-teal-500 cursor-pointer"
-                  >
-                    {STAR_OPTIONS.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="relative">
+                    <Input
+                      id="hotel-star-rating-input"
+                      type="text"
+                      placeholder="Type or select (e.g. 3 Star, 5 Star, Boutique)..."
+                      value={hotelStarRating}
+                      onChange={(e) => setHotelStarRating(e.target.value)}
+                      onFocus={() => setIsStarDropdownOpen(true)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") {
+                          setIsStarDropdownOpen(false);
+                        } else if (e.key === "Enter") {
+                          e.preventDefault();
+                          setIsStarDropdownOpen(false);
+                        }
+                      }}
+                      className="h-10 pr-9 text-xs bg-white dark:bg-slate-900 rounded-xl border-slate-200 dark:border-slate-800 focus-visible:ring-teal-500"
+                    />
+                    <button
+                      type="button"
+                      aria-label="Toggle star rating options"
+                      onClick={() => setIsStarDropdownOpen((prev) => !prev)}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                      title="Choose preset star rating"
+                    >
+                      <ChevronDown
+                        className={cn(
+                          "w-4 h-4 transition-transform duration-200",
+                          isStarDropdownOpen && "rotate-180"
+                        )}
+                      />
+                    </button>
+
+                    {isStarDropdownOpen && (
+                      <div className="absolute z-50 left-0 right-0 mt-1.5 max-h-60 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0e131f] shadow-2xl p-1.5 space-y-0.5 animate-in fade-in-0 zoom-in-95 duration-100">
+                        <div className="px-2.5 py-1 text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+                          Presets (or type custom above)
+                        </div>
+                        {STAR_OPTIONS.map((opt) => {
+                          const isSelected =
+                            hotelStarRating.trim().toLowerCase() === opt.toLowerCase();
+                          return (
+                            <button
+                              key={opt}
+                              type="button"
+                              onClick={() => {
+                                setHotelStarRating(opt);
+                                setIsStarDropdownOpen(false);
+                              }}
+                              className={cn(
+                                "w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer text-left",
+                                isSelected
+                                  ? "bg-teal-50 dark:bg-teal-950/50 text-teal-800 dark:text-teal-200 font-semibold"
+                                  : "text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80"
+                              )}
+                            >
+                              <span className="flex items-center gap-2">
+                                <Star
+                                  className={cn(
+                                    "w-3.5 h-3.5",
+                                    isSelected
+                                      ? "text-amber-500 fill-amber-500"
+                                      : "text-slate-400"
+                                  )}
+                                />
+                                <span>{opt}</span>
+                              </span>
+                              {isSelected && (
+                                <Check className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 stroke-[2.5]" />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
