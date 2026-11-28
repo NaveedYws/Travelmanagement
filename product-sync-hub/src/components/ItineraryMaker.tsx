@@ -2550,7 +2550,7 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                             </Button>
                           )}
 
-                          <DestinationManager
+                          {/* <DestinationManager
                             trigger={
                               <Button
                                 type="button"
@@ -2562,7 +2562,7 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                                 Add Destination
                               </Button>
                             }
-                          />
+                          /> */}
                         </div>
                       </div>
 
@@ -2927,7 +2927,7 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                           </div>
                         </div>
 
-                        <HotelManager
+                        {/* <HotelManager
                           trigger={
                             <Button
                               type="button"
@@ -2939,7 +2939,7 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                               Manage Hotels
                             </Button>
                           }
-                        />
+                        /> */}
                       </div>
 
                       <select
