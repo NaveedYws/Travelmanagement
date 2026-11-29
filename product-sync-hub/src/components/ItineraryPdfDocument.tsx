@@ -402,10 +402,10 @@ function estimateDayHeight(day: DetailedItineraryDay): number {
   const fullTitleLength = String(day.day).length + 7 + cleanTitle.length;
   // Available width is 184mm (~696px). At 13.5px bold font, title wraps to 2 lines at >= 72 chars
   const titleLines = Math.max(1, Math.ceil(fullTitleLength / 72));
-  const titleHeight = 1.2 + titleLines * 4.8;
+  const titleHeight = titleLines * 4.95;
 
-  // Text column width: ~135mm with photo (~84 chars/line), ~184mm without photo (~112 chars/line)
-  const charsPerLine = hasPhoto ? 84 : 112;
+  // Text column width: ~130mm with photo (~78 chars/line safe), ~180mm without photo (~102 chars/line safe)
+  const charsPerLine = hasPhoto ? 78 : 102;
   const points = parseDayPoints(day.description, day.activities, day.title);
   // Bullets: text-[12px] leading-[19.5px] (~5.16mm per line) + space-y-0.5 gap (0.53mm)
   const bulletsHeight = points.reduce((sum, pt, idx) => {
@@ -413,21 +413,21 @@ function estimateDayHeight(day: DetailedItineraryDay): number {
     return sum + lines * 5.16 + (idx > 0 ? 0.53 : 0);
   }, 0);
 
-  // Photo is fixed w-[46mm] h-[28mm] + 2px border (~0.53mm)
-  const photoH = hasPhoto ? 28.5 : 0;
-  const contentH = Math.max(bulletsHeight, photoH);
-
   const highlightsText =
     day.highlights && day.highlights.length > 0 ? day.highlights.join(", ") : "";
   const highlightsLines = highlightsText
     ? Math.max(1, Math.ceil((highlightsText.length + 14) / charsPerLine))
     : 0;
-  const highlightsH = highlightsLines > 0 ? 1.5 + highlightsLines * 4.0 : 0;
+  const highlightsH = highlightsLines > 0 ? 2.9 + highlightsLines * 4.2 : 0;
 
-  // Base card overhead: padding p-2.5 (5.3mm) + border (0.53mm) + space-y-1.5 title gap (1.6mm) + inter-item gap space-y-2 (2.12mm)
-  const baseCardOverhead = 8.0;
+  // Photo (w-[46mm] h-[28mm] + border) sits beside the bullets+highlights column in a flex row
+  const photoH = hasPhoto ? 28.5 : 0;
+  const contentH = Math.max(bulletsHeight + highlightsH, photoH);
 
-  return baseCardOverhead + titleHeight + contentH + highlightsH;
+  // Base card overhead: p-2.5 (5.29mm) + border (0.53mm) + title pb-1/border-b (1.32mm) + space-y-1.5 (1.59mm) + space-y-2 gap (2.12mm)
+  const baseCardOverhead = 10.9;
+
+  return baseCardOverhead + titleHeight + contentH;
 }
 
 const ROUTE_KNOWN_PLACES = [
@@ -639,10 +639,10 @@ export function planContentPages({
   hasPaymentDetails: boolean;
   clientNotes: string;
 }): ContentPagePlan[] {
-  // A4 page is 297mm. Top padding p-5 is ~5.3mm, disclaimer + footer bar is ~13mm (279mm physical body).
-  // Page 1 keeps 165mm below the ~100mm executive summary card; Page 2+ uses 272mm so content packs cleanly down to the footer like Page 1.
+  // A4 page is 297mm. Top padding p-5 is ~5.3mm, pb-[20mm] reserves 20mm above bottom edge (~271.7mm usable body).
+  // Page 1 keeps 165mm below the ~100mm executive summary card; Page 2+ uses 268mm so content packs cleanly down to the footer like Page 1.
   const PAGE_1_USABLE_HEIGHT = 165;
-  const SUBSEQUENT_PAGE_MAX_HEIGHT = 272;
+  const SUBSEQUENT_PAGE_MAX_HEIGHT = 268;
   const MIN_SPACE_THRESHOLD = 12; // Clean ~12mm bottom space
   const pages: ContentPagePlan[] = [];
 
@@ -671,7 +671,10 @@ export function planContentPages({
         activeTransports.reduce((sum, t) => {
           const hasNotes = Boolean(t.notes);
           const hasDates = Boolean(t.date || t.toDate || t.pickupTime);
-          const extra = (hasDates ? 3 : 0) + (hasNotes ? 3 : 0);
+          const incText = Array.isArray(t.inclusions) ? t.inclusions.join(" • ") : "";
+          const incLines = incText ? Math.max(1, Math.ceil((incText.length + 10) / 72)) : 0;
+          const incExtra = incLines > 1 ? (incLines - 1) * 3.5 : 0;
+          const extra = (hasDates ? 3 : 0) + (hasNotes ? 3 : 0) + incExtra;
           return sum + 13 + extra;
         }, 0)
       : 0;
@@ -680,16 +683,7 @@ export function planContentPages({
     activeActivities.length > 0 ? 10 + activeActivities.length * 7.5 : 0;
 
   const calcIncExcListHeight = (items: string[]) =>
-    items.reduce((sum, item) => sum + Math.max(1, Math.ceil(item.length / 50)) * 4.4 + 0.6, 0);
-  const incExcBodyHeight = Math.max(
-    calcIncExcListHeight(effectiveInclusions),
-    calcIncExcListHeight(effectiveExclusions),
-    6
-  );
-  const incExcHeight =
-    effectiveInclusions.length > 0 || effectiveExclusions.length > 0
-      ? 12 + incExcBodyHeight
-      : 0;
+    items.reduce((sum, item) => sum + Math.max(1, Math.ceil(item.length / 46)) * 4.4 + 1.0, 0);
 
   const getPoliciesHeight = () => {
     if (!clientNotes) return 0;
@@ -698,7 +692,7 @@ export function planContentPages({
       .reduce((sum, line) => sum + Math.max(1, Math.ceil(line.trim().length / 80)), 0);
     return 10 + lines * 4.5;
   };
-  const paymentHeight = hasPaymentDetails ? 70 : 0;
+  const paymentHeight = hasPaymentDetails ? 115 : 0;
 
   let unplacedDays = [...activeDays];
   let unplacedHotels = [...activeHotels];
@@ -795,40 +789,20 @@ export function planContentPages({
       continue;
     }
 
-    // STEP 3: PLACE ITINERARY DAYS (Immediately following Transports)
+    // STEP 3: PLACE ITINERARY DAYS (Pack as many days as fit cleanly within available page height, matching Page 1)
     if (unplacedDays.length > 0) {
+      const DAYS_HEADER_HEIGHT = 9.5;
       let daysToTake = unplacedDays.length;
       let dHeight =
-        8.5 +
+        DAYS_HEADER_HEIGHT +
         unplacedDays
           .slice(0, daysToTake)
           .reduce((sum, d) => sum + estimateDayHeight(d), 0);
 
-      // Max 5 days on any single page to guarantee content never collides with the footer
-      if (daysToTake > 5) {
-        daysToTake = 5;
-        dHeight =
-          8.5 +
-          unplacedDays
-            .slice(0, daysToTake)
-            .reduce((sum, d) => sum + estimateDayHeight(d), 0);
-      }
-
-      // If starting on Page 2 with 5 remaining days and total days >= 6 (i.e. Days 2..6 remain),
-      // keep Day 6 for Page 3 so Page 3 has its part 2 itinerary with Inclusions & Exclusions
-      if (!isFirstPage && daysToTake === 5 && unplacedDays[0].day === 2 && activeDays.length >= 6) {
-        daysToTake = 4;
-        dHeight =
-          8.5 +
-          unplacedDays
-            .slice(0, daysToTake)
-            .reduce((sum, d) => sum + estimateDayHeight(d), 0);
-      }
-
       while (daysToTake > 1 && dHeight > spaceLeft) {
         daysToTake--;
         dHeight =
-          8.5 +
+          DAYS_HEADER_HEIGHT +
           unplacedDays
             .slice(0, daysToTake)
             .reduce((sum, d) => sum + estimateDayHeight(d), 0);
@@ -895,7 +869,7 @@ export function planContentPages({
     // STEP 5: PLACE INCLUSIONS / EXCLUSIONS
     if (!incExcPlaced && (unplacedInclusions.length > 0 || unplacedExclusions.length > 0)) {
       const currentIncExcHeight =
-        12 +
+        22 +
         Math.max(
           calcIncExcListHeight(unplacedInclusions),
           calcIncExcListHeight(unplacedExclusions),
@@ -911,9 +885,9 @@ export function planContentPages({
         unplacedInclusions = [];
         unplacedExclusions = [];
         incExcPlaced = true;
-      } else if (spaceLeft >= 36 && (unplacedInclusions.length > 2 || unplacedExclusions.length > 2)) {
+      } else if (spaceLeft >= 42 && (unplacedInclusions.length > 2 || unplacedExclusions.length > 2)) {
         // Partial fit: Take as many items as fit on this page to prevent leaving large empty gaps!
-        const maxLinesFit = Math.max(2, Math.floor((spaceLeft - 12) / 5.0));
+        const maxLinesFit = Math.max(2, Math.floor((spaceLeft - 22) / 5.4));
         const incCount = Math.min(unplacedInclusions.length, maxLinesFit);
         const excCount = Math.min(unplacedExclusions.length, maxLinesFit);
 
@@ -924,7 +898,7 @@ export function planContentPages({
             inclusions: takenInc,
             exclusions: takenExc,
           };
-          const takenHeight = 12 + Math.max(incCount, excCount) * 5.0;
+          const takenHeight = 22 + Math.max(incCount, excCount) * 5.4;
           spaceLeft -= takenHeight;
           if (unplacedInclusions.length === 0 && unplacedExclusions.length === 0) {
             incExcPlaced = true;
@@ -991,14 +965,14 @@ export function planContentPages({
         page.transports = { list: activeTransports };
         transportsPlaced = true;
       } else if (unplacedDays.length > 0) {
+        const taken = unplacedDays.splice(0, 1);
         page.days = {
-          list: unplacedDays,
+          list: taken,
           partTitle:
-            dayPartIndex > 1
+            unplacedDays.length > 0 || dayPartIndex > 1
               ? `DETAILED DAY-WISE TOUR ITINERARY (PART ${dayPartIndex++})`
               : "DETAILED DAY-WISE TOUR ITINERARY",
         };
-        unplacedDays = [];
       } else if (!activitiesPlaced && activeActivities.length > 0) {
         page.activities = { list: activeActivities };
         activitiesPlaced = true;

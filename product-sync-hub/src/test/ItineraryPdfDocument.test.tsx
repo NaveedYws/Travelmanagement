@@ -258,23 +258,31 @@ describe("ItineraryPdfDocument uniform text sizes", () => {
         "Witness the confluence of Indus and Zanskar rivers at Sangam.",
         "Experience the gravity-defying Magnetic Hill.",
         "Visit Gurudwara Pathar Sahib.",
+        "Explore Leh Palace and Shanti Stupa at sunset.",
+        "Dinner and overnight stay at Leh hotel.",
       ]),
       makeDay(3, "Leh to Nubra Valley via Khardung La Pass", [
         "Drive to Nubra Valley passing Khardung La, one of the world's highest motorable passes.",
         "Enjoy panoramic views of snow-capped peaks.",
         "Visit Diskit Monastery and the Maitreya Buddha statue.",
         "Enjoy double-humped camel ride at Hunder Sand Dunes.",
+        "Check in to luxury camp in Hunder.",
+        "Dinner and overnight stay in Nubra Valley.",
       ]),
       makeDay(4, "Nubra Valley to Pangong Tso via Shyok River", [
         "Drive towards Pangong Lake via scenic Shyok Valley route.",
         "Witness stunning high-altitude river landscapes.",
         "Be mesmerized by the deep blue lake that changes shades throughout the day.",
+        "Spend leisure time along the shores of Pangong Lake for photography.",
         "Overnight stay in luxury lakeside camps.",
+        "Dinner under the starlit sky at Pangong.",
       ]),
       makeDay(5, "Pangong Tso Sunrise & Return to Leh via Chang La Pass", [
         "Witness an unforgettable sunrise over Pangong Lake.",
         "Drive back to Leh crossing the high Chang La Pass (17,590 ft).",
         "En route visit the historic Thiksey Monastery and Shey Palace.",
+        "Evening free for shopping at Leh Main Market.",
+        "Dinner and overnight stay at Leh hotel.",
       ]),
       makeDay(6, "Departure from Leh Airport with Unforgettable Memories", [
         "Early morning transfer to Leh Airport.",
@@ -796,5 +804,158 @@ describe("ItineraryPdfDocument uniform text sizes", () => {
     // Page 2 must fit Days 1 through 5 instead of leaving Day 5 space empty at the bottom
     expect(pages[1].days?.list.map((d) => d.day)).toEqual([1, 2, 3, 4, 5]);
     expect(pages[2].days?.list.map((d) => d.day)).toEqual([6]);
+  });
+
+  it("packs Day 6 onto Page 2 alongside Days 1-5 when days fit within Page 2 height instead of leaving empty space", () => {
+    const compactSixDays = [
+      {
+        day: 1,
+        destination: "Pahalgam",
+        title: "Day 1: Arrival in Srinagar - Pahalgam",
+        activities: "",
+        description: [
+          "Pick up from Srinagar Airport and proceed straight to Pahalgam.",
+          "En route visit saffron fields and Awantipora ruins.",
+          "Check in at hotel and overnight stay in Pahalgam.",
+        ].join("\n"),
+        images: [],
+        highlights: [],
+      },
+      {
+        day: 2,
+        destination: "Srinagar",
+        title: "Day 2: Pahalgam Sightseeing - Srinagar",
+        activities: "",
+        description: [
+          "After breakfast explore Aru, Betaab and Chandanwari valleys.",
+          "Later drive back to Srinagar and check in at hotel.",
+          "Dinner and overnight stay in Srinagar.",
+        ].join("\n"),
+        images: [],
+        highlights: [],
+      },
+      {
+        day: 3,
+        destination: "Gulmarg",
+        title: "Day 3: Day Gulmarg Day Excursion",
+        activities: "",
+        description: [
+          "After breakfast, depart for Gulmarg, known for beautiful mountain scenery. Enjoy free time to explore. Gulmarg",
+          "Gondola tickets, pony rides and other activities are excluded and payable directly. Return to Srinagar in the evening. Overnight at Royal Arabia.",
+        ].join("\n"),
+        images: [],
+        highlights: [],
+      },
+      {
+        day: 4,
+        destination: "Sonamarg",
+        title: "Day 4: srinagar to Sonamarg Excursion",
+        activities: "",
+        description: [
+          "Srinagar. Proceed for a day excursion to Sonamarg, famous for its mountain",
+          "scenery and the Sindh River. Enjoy leisure time and photography. Return to Srinagar by evening and check in at Hotel Royal Arabia. Dinner and overnight stay in Srinagar.",
+        ].join("\n"),
+        images: [],
+        highlights: [],
+      },
+      {
+        day: 5,
+        destination: "Srinagar",
+        title: "Day 5: Day - Srinagar Local Sightseeing",
+        activities: "",
+        description: [
+          "After breakfast, full-day sightseeing from the hotel. Enjoy Srinagar local sightseeing, including the famous Mughal Gardens (visitor tickets payable directly). For your onward journey with beautiful memories of Kashmir.",
+        ].join("\n"),
+        images: [],
+        highlights: [],
+      },
+      {
+        day: 6,
+        destination: "Srinagar",
+        title: "Day 6: Day Departure from Srinagar",
+        activities: "",
+        description: [
+          "After breakfast, check out and transfer to Srinagar Airport for your onward journey with wonderful Kashmir memories.",
+        ].join("\n"),
+        images: [],
+        highlights: [],
+      },
+    ];
+
+    const threeHotels = [
+      { ...sampleData.hotels[0], hotelName: "super resort", location: "pahalgam", nights: 1 },
+      { ...sampleData.hotels[1], hotelName: "new majestic", location: "Srinagar", nights: 1 },
+      { ...sampleData.hotels[1], hotelName: "Royal arbia", location: "Srinagar", nights: 1 },
+    ];
+
+    const pages = planContentPages({
+      activeDays: compactSixDays,
+      activeHotels: threeHotels,
+      activeTransports: [
+        {
+          date: "2026-11-30",
+          toDate: "2026-12-05",
+          vehicleType: "Maruti Ertiga",
+          pickupTime: "10:00 AM",
+          route: "srinagar to pahalgam and srinagar to gulmarg and sonmarg",
+          inclusions: [
+            "Driver Allowance",
+            "Tolls & State Taxes",
+            "Fuel Charges",
+            "Parking Fees",
+            "All Sightseeing Transfers",
+            "Airport / Station Transfers",
+            "Grand welcome tea \\water",
+            "shikara ride",
+            "wi fi",
+            "hb cross",
+          ],
+          vehiclesCount: 2,
+        },
+      ],
+      activeActivities: [],
+      effectiveInclusions: sampleData.inclusions,
+      effectiveExclusions: sampleData.exclusions,
+      hasPaymentDetails: true,
+      clientNotes: sampleData.clientNotes,
+    });
+
+    // Page 1 packs 3 hotels + transport cleanly
+    expect(pages[0].hotels?.list.length).toBe(3);
+    expect(pages[0].transports?.list.length).toBe(1);
+
+    // Page 2 packs ALL 6 days (including Day 6) without leaving empty space after Day 5
+    expect(pages[1].days?.list.map((d) => d.day)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(pages[1].days?.partTitle).toBe("DETAILED DAY-WISE TOUR ITINERARY");
+  });
+
+  it("packs Days 2-6 onto Page 2 when Page 1 fits Day 1 and Days 2-6 fit within Page 2 height", () => {
+    const compactSixDays = Array.from({ length: 6 }, (_, idx) => ({
+      day: idx + 1,
+      destination: "Srinagar",
+      title: `Day ${idx + 1}: Kashmir Tour`,
+      activities: "",
+      description: [
+        "After breakfast proceed for local sightseeing.",
+        "Enjoy scenic valley views and leisure time.",
+        "Dinner and overnight stay at hotel.",
+      ].join("\n"),
+      images: [],
+      highlights: [],
+    }));
+
+    const pages = planContentPages({
+      activeDays: compactSixDays,
+      activeHotels: sampleData.hotels,
+      activeTransports: sampleData.transports,
+      activeActivities: [],
+      effectiveInclusions: sampleData.inclusions,
+      effectiveExclusions: sampleData.exclusions,
+      hasPaymentDetails: true,
+      clientNotes: "",
+    });
+
+    expect(pages[0].days?.list.map((d) => d.day)).toEqual([1]);
+    expect(pages[1].days?.list.map((d) => d.day)).toEqual([2, 3, 4, 5, 6]);
   });
 });
