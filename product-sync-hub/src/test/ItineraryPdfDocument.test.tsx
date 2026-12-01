@@ -4,6 +4,7 @@ import {
   ItineraryPdfDocument,
   ItineraryPdfData,
   planContentPages,
+  packPagesFromMeasuredHeights,
   resolvePdfTheme,
   PDF_THEMES,
 } from "@/components/ItineraryPdfDocument";
@@ -957,5 +958,65 @@ describe("ItineraryPdfDocument uniform text sizes", () => {
 
     expect(pages[0].days?.list.map((d) => d.day)).toEqual([1]);
     expect(pages[1].days?.list.map((d) => d.day)).toEqual([2, 3, 4, 5, 6]);
+  });
+
+  it("packs content up to the bottom border line and spills overflow sections cleanly to the next page", () => {
+    const days = Array.from({ length: 4 }, (_, idx) =>
+      makeDay(idx + 1, `Leh Tour Day ${idx + 1}`, [
+        "Morning transfer and sightseeing.",
+        "Evening leisure and dinner.",
+      ])
+    );
+
+    const pages = packPagesFromMeasuredHeights({
+      activeDays: days,
+      activeHotels: sampleData.hotels,
+      activeTransports: sampleData.transports,
+      activeActivities: [],
+      effectiveInclusions: ["Inc 1", "Inc 2", "Inc 3", "Inc 4", "Inc 5"],
+      effectiveExclusions: ["Exc 1", "Exc 2", "Exc 3", "Exc 4", "Exc 5"],
+      hasPaymentDetails: false,
+      clientNotes: "Check-in 2 PM",
+      metrics: {
+        usablePage1Px: 760,
+        usableSubsequentPx: 1039,
+        sectionGapPx: 10,
+        hotelsHeaderPx: 30,
+        hotelCardHeightsPx: [145, 145], // 2 hotels = 30 + 145 + 6 + 145 = 326px
+        hotelGapPx: 6,
+        transportsHeaderPx: 50,
+        transportRowHeightsPx: [40], // 90px
+        activitiesHeaderPx: 50,
+        activityRowHeightsPx: [],
+        daysHeaderPx: 30,
+        dayItemHeightsPx: [140, 140, 140, 140], // Day 1 + Day 2 fit in remaining 324px (30+140+8+140 = 318px <= 324px)! Day 3 spills!
+        dayGapPx: 8,
+        incExcChromePx: 64,
+        incItemHeightsPx: [20, 20, 20, 20, 20],
+        excItemHeightsPx: [20, 20, 20, 20, 20],
+        incExcItemGapPx: 4,
+        policiesHeightPx: 60,
+        paymentHeightPx: 520,
+      },
+    });
+
+    // Page 1 packs 2 hotels + transport + Day 1 + Day 2 right down to the bottom border line
+    expect(pages[0].hotels?.list.length).toBe(2);
+    expect(pages[0].transports?.list.length).toBe(1);
+    expect(pages[0].days?.list.map((d) => d.day)).toEqual([1, 2]);
+    expect(pages[0].days?.partTitle).toBe("DETAILED DAY-WISE TOUR ITINERARY (PART 1)");
+
+    // Page 2 picks up Day 3 & 4 + Inclusions/Exclusions + Policies without wasting Page 1 space
+    expect(pages[1].days?.list.map((d) => d.day)).toEqual([3, 4]);
+    expect(pages[1].days?.partTitle).toBe("DETAILED DAY-WISE TOUR ITINERARY (PART 2)");
+    expect(pages[1].inclusionsExclusions?.inclusions).toHaveLength(5);
+    expect(pages[1].policies).toBeDefined();
+  });
+
+  it("renders bottom border line above footer disclaimer on every page", () => {
+    const { container } = render(<ItineraryPdfDocument data={sampleData} />);
+    const pages = container.querySelectorAll("[data-pdf-page]");
+    const borderLines = container.querySelectorAll(".bottom-\\[51px\\].border-t");
+    expect(borderLines.length).toBe(pages.length);
   });
 });

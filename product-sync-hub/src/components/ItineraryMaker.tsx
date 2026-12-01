@@ -4,7 +4,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Card } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -1948,20 +1947,20 @@ Thank you for choosing ${user?.company_name || "us"}!`;
 
       {isOpen && typeof document !== "undefined" && createPortal(
         <>
-          <div className="fixed inset-0 z-[9999] bg-slate-100 flex flex-col w-screen max-w-[100vw] h-[100dvh] overflow-hidden force-light">
+          <div className="fixed inset-0 z-[9999] bg-slate-100 flex flex-col w-full max-w-full h-[100dvh] overflow-hidden force-light">
         {/* --- 1. TOP HEADER & NAVBAR MATCHING SCREENSHOT --- */}
         <header className="shrink-0 bg-white border-b border-slate-200 shadow-sm z-30">
-          <div className="h-16 px-4 sm:px-8 flex items-center justify-between gap-4">
+          <div className="min-h-16 py-2 sm:py-0 sm:h-16 px-3 sm:px-8 flex items-center justify-between gap-2 sm:gap-4">
             {/* Left brand & title */}
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-700 shrink-0">
-                <FileText className="w-5 h-5" />
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-700 shrink-0">
+                <FileText className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
-              <div>
+              <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
-                  <h1 className="text-base sm:text-lg font-bold text-slate-800 tracking-tight">Create Quotation</h1>
+                  <h1 className="text-sm sm:text-lg font-bold text-slate-800 tracking-tight truncate">Create Quotation</h1>
                   <span className={cn(
-                    "hidden sm:inline-block px-2 py-0.5 text-[10px] font-bold uppercase rounded border",
+                    "hidden sm:inline-block px-2 py-0.5 text-[10px] font-bold uppercase rounded border shrink-0",
                     isSaved
                       ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                       : "bg-slate-100 text-slate-600 border-slate-200"
@@ -1969,10 +1968,10 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                     {isSaved ? "Saved" : "Draft"}
                   </span>
                 </div>
-                <div className="flex items-center gap-3 text-xs text-slate-500">
-                  <span>Ref: #{quotationRef}</span>
-                  <span>•</span>
-                  <span>Date: {quotationDate}</span>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] sm:text-xs text-slate-500">
+                  <span className="whitespace-nowrap">Ref: #{quotationRef}</span>
+                  <span className="hidden sm:inline">•</span>
+                  <span className="whitespace-nowrap">Date: {quotationDate}</span>
                 </div>
               </div>
             </div>
@@ -2030,7 +2029,7 @@ Thank you for choosing ${user?.company_name || "us"}!`;
             </div>
 
             {/* Mobile Actions Toggle */}
-            <div className="flex lg:hidden items-center gap-1.5">
+            <div className="flex lg:hidden items-center gap-1.5 shrink-0">
               <Button
                 size="sm"
                 onClick={handleSave}
@@ -2074,8 +2073,8 @@ Thank you for choosing ${user?.company_name || "us"}!`;
         </header>
 
         {/* --- 2. MAIN SCROLLABLE CONTENT AREA --- */}
-        <ScrollArea className="flex-1 w-full">
-          <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 pb-28 space-y-6">
+        <div className="flex-1 w-full min-w-0 overflow-y-auto overflow-x-hidden">
+          <div className="w-full min-w-0 max-w-5xl mx-auto px-3 sm:px-6 py-4 sm:py-6 pb-28 space-y-5 sm:space-y-6">
             {/* --- TOP SUMMARY BAR (QUOTATION TOTAL) EXACT MATCH TO SCREENSHOT --- */}
             <Card className="p-4 sm:p-6 rounded-2xl bg-white border border-slate-200/90 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="space-y-1">
@@ -2090,23 +2089,23 @@ Thank you for choosing ${user?.company_name || "us"}!`;
 
               {/* Metric stats badges on right */}
               <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                <div className="px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-100 text-center min-w-[90px]">
+                <div className="px-3 sm:px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-100 text-center min-w-[76px] sm:min-w-[90px] flex-1 sm:flex-none">
                   <p className="text-[10px] uppercase font-bold text-slate-400">Adult</p>
                   <p className="text-sm font-bold text-slate-800">₹{adultMetric.toLocaleString("en-IN")}</p>
                 </div>
-                <div className="px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-100 text-center min-w-[90px]">
+                <div className="px-3 sm:px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-100 text-center min-w-[76px] sm:min-w-[90px] flex-1 sm:flex-none">
                   <p className="text-[10px] uppercase font-bold text-slate-400">Child</p>
                   <p className="text-sm font-bold text-slate-800">₹{childMetric.toLocaleString("en-IN")}</p>
                 </div>
-                <div className="px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-100 text-center min-w-[80px]">
+                <div className="px-3 sm:px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-100 text-center min-w-[72px] sm:min-w-[80px] flex-1 sm:flex-none">
                   <p className="text-[10px] uppercase font-bold text-slate-400">Infant</p>
                   <p className="text-sm font-bold text-slate-800">₹0</p>
                 </div>
-                <div className="px-3.5 py-2 rounded-xl bg-teal-50/60 border border-teal-100 text-center min-w-[80px]">
+                <div className="px-3 sm:px-3.5 py-2 rounded-xl bg-teal-50/60 border border-teal-100 text-center min-w-[72px] sm:min-w-[80px] flex-1 sm:flex-none">
                   <p className="text-[10px] uppercase font-bold text-teal-600">GST</p>
                   <p className="text-sm font-bold text-teal-800">{gstRate}%</p>
                 </div>
-                <div className="px-3.5 py-2 rounded-xl bg-teal-50/60 border border-teal-100 text-center min-w-[80px]">
+                <div className="px-3 sm:px-3.5 py-2 rounded-xl bg-teal-50/60 border border-teal-100 text-center min-w-[72px] sm:min-w-[80px] flex-1 sm:flex-none">
                   <p className="text-[10px] uppercase font-bold text-teal-600">TCS</p>
                   <p className="text-sm font-bold text-teal-800">{tcsRate}%</p>
                 </div>
@@ -2401,7 +2400,7 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                         aria-label="Recent Packages and Manage Packages"
                         value={selectedRecentPackageId}
                         onChange={(e) => handleSelectRecentPackage(e.target.value)}
-                        className="w-full h-10 px-3 rounded-xl border border-teal-300 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500 shadow-2xs"
+                        className="w-full min-w-0 max-w-full h-10 px-3 rounded-xl border border-teal-300 bg-white text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500 shadow-2xs"
                       >
                         <option value="">
                           {recentPackages.length > 0
@@ -2472,9 +2471,9 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                   </div>
 
                   {/* Duration badge */}
-                  <div className="flex items-center gap-2 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-100 rounded-lg px-3 py-2 w-fit">
-                    <Calendar className="w-4 h-4 text-teal-600" />
-                    <span>Calculated Duration: {duration} ({dateRange})</span>
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-100 rounded-lg px-3 py-2 w-fit max-w-full">
+                    <Calendar className="w-4 h-4 text-teal-600 shrink-0" />
+                    <span className="break-words">Calculated Duration: {duration} ({dateRange})</span>
                   </div>
 
 
@@ -2567,7 +2566,7 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div className="space-y-1">
+                        <div className="space-y-1 min-w-0">
                           <Label className="text-[10px] font-bold uppercase tracking-wider text-teal-900">
                             1. SELECT DESTINATION ({destLibrary.length})
                           </Label>
@@ -2582,7 +2581,7 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                                 setDestination(found.name);
                               }
                             }}
-                            className="w-full h-10 px-3 rounded-xl border border-teal-200 bg-white text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-teal-500 shadow-2xs"
+                            className="w-full min-w-0 max-w-full h-10 px-3 rounded-xl border border-teal-200 bg-white text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-teal-500 shadow-2xs"
                           >
                             <option value="">-- Choose Pre-fed Destination --</option>
                             {destLibrary.map((d) => (
@@ -2593,7 +2592,7 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                           </select>
                         </div>
 
-                        <div className="space-y-1">
+                        <div className="space-y-1 min-w-0">
                           <Label className="text-[10px] font-bold uppercase tracking-wider text-teal-900">
                             2. CHOOSE ITINERARY DAY FROM DROPDOWN
                           </Label>
@@ -2601,7 +2600,7 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                             disabled={!selectedDest || selectedDest.days.length === 0}
                             value={selectedDayTemplateId}
                             onChange={(e) => handleSelectDayTemplate(e.target.value)}
-                            className="w-full h-10 px-3 rounded-xl border border-teal-200 bg-white text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-teal-500 shadow-2xs disabled:bg-slate-50 disabled:text-slate-400 disabled:cursor-not-allowed"
+                            className="w-full min-w-0 max-w-full h-10 px-3 rounded-xl border border-teal-200 bg-white text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-teal-500 shadow-2xs disabled:bg-slate-50 disabled:text-slate-400 disabled:cursor-not-allowed"
                           >
                             <option value="">
                               {selectedDest
@@ -2620,10 +2619,10 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                       </div>
 
                       {selectedDayTemplateId && (
-                        <div className="flex items-center justify-between text-[11px] text-teal-800 bg-teal-100/70 px-3 py-1.5 rounded-lg border border-teal-200">
-                          <span className="flex items-center gap-1.5 font-medium">
-                            <Check className="w-3.5 h-3.5 text-teal-700" />
-                            Template loaded into fields below. Edit anything or click "+ Add Day to Itinerary"!
+                        <div className="flex items-center justify-between gap-2 flex-wrap text-[11px] text-teal-800 bg-teal-100/70 px-3 py-1.5 rounded-lg border border-teal-200">
+                          <span className="flex items-center gap-1.5 font-medium min-w-0">
+                            <Check className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+                            <span>Template loaded into fields below. Edit anything or click "+ Add Day to Itinerary"!</span>
                           </span>
                           <button
                             type="button"
@@ -2633,7 +2632,7 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                               setNewDayDescription("");
                               setNewDayImageUrl("");
                             }}
-                            className="text-teal-800 hover:text-teal-950 font-bold hover:underline"
+                            className="text-teal-800 hover:text-teal-950 font-bold hover:underline shrink-0"
                           >
                             Clear
                           </button>
@@ -2712,12 +2711,12 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                               </label>
                               <span className="block text-[10px] text-slate-400 mt-0.5">PNG, JPG, WebP up to 5MB</span>
                             </div>
-                            <div className="w-full max-w-sm flex items-center gap-2 mt-1">
+                            <div className="w-full max-w-sm min-w-0 flex items-center gap-2 mt-1">
                               <Input
                                 placeholder="Or paste image URL (https://...)"
                                 value={newDayImageUrl}
                                 onChange={(e) => setNewDayImageUrl(e.target.value)}
-                                className="h-9 text-xs bg-white rounded-xl border-slate-200"
+                                className="h-9 w-full min-w-0 text-xs bg-white rounded-xl border-slate-200"
                               />
                             </div>
                           </>
@@ -2726,23 +2725,23 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                     </div>
 
                     {/* Save to Destination Library toggle */}
-                    <div className="flex items-center justify-between p-3 rounded-xl bg-white border border-slate-200/90">
-                      <label className="flex items-center gap-2.5 cursor-pointer text-xs text-slate-700 font-medium">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl bg-white border border-slate-200/90">
+                      <label className="flex items-start sm:items-center gap-2.5 cursor-pointer text-xs text-slate-700 font-medium min-w-0">
                         <input
                           type="checkbox"
                           checked={saveToLibrary}
                           onChange={(e) => setSaveToLibrary(e.target.checked)}
-                          className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-4 h-4 cursor-pointer"
+                          className="rounded border-slate-300 text-teal-600 focus:ring-teal-500 w-4 h-4 cursor-pointer shrink-0 mt-0.5 sm:mt-0"
                         />
                         <span>Save this day to Destination Library for future quotations</span>
                       </label>
                       {saveToLibrary && (
-                        <div className="w-48">
+                        <div className="w-full sm:w-48 shrink-0">
                           <Input
                             value={targetDestNameForSave}
                             onChange={(e) => setTargetDestNameForSave(e.target.value)}
                             placeholder={newDayDestination || destination || "Destination name"}
-                            className="h-7 text-xs bg-slate-50"
+                            className="h-8 sm:h-7 text-xs bg-slate-50 w-full"
                           />
                         </div>
                       )}
@@ -2759,7 +2758,7 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                   </div>
 
                   {/* List of Added Days matching screenshot */}
-                  <div className="space-y-3 pt-2">
+                  <div className="space-y-3 pt-2 min-w-0">
                     <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
                       Added Days ({days.length})
                     </p>
@@ -2769,30 +2768,35 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                         No days added yet. Fill in the form above and click "+ Add Day to Itinerary".
                       </div>
                     ) : (
-                      <div className="relative pl-7 space-y-3 before:absolute before:left-[11px] before:top-3.5 before:bottom-3.5 before:w-[2px] before:bg-sky-200">
+                      <div className="relative pl-6 sm:pl-7 space-y-3 before:absolute before:left-[9px] sm:before:left-[11px] before:top-3.5 before:bottom-3.5 before:w-[2px] before:bg-sky-200">
                         {days.map((day, idx) => (
-                          <div key={idx} className="relative flex items-start gap-3">
+                          <div key={idx} className="relative flex items-start gap-2 sm:gap-3 min-w-0">
                             {/* Blue Numbered Circle matching screenshot */}
-                            <div className="absolute -left-7 top-3 w-5 h-5 rounded-full bg-[#0284c7] text-white flex items-center justify-center font-bold text-[10px] shadow-xs z-10 shrink-0 ring-2 ring-white">
+                            <div className="absolute -left-6 sm:-left-7 top-3 w-5 h-5 rounded-full bg-[#0284c7] text-white flex items-center justify-center font-bold text-[10px] shadow-xs z-10 shrink-0 ring-2 ring-white">
                               {day.day}
                             </div>
 
                             {/* Timeline Day Card with Small Image in side */}
-                            <div className="flex-1 min-w-0 bg-white rounded-xl border border-slate-200/90 p-3.5 shadow-sm hover:border-sky-300 transition-all space-y-2">
-                              <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-1.5">
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <h4 className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+                            <div className="flex-1 min-w-0 bg-white rounded-xl border border-slate-200/90 p-3 sm:p-3.5 shadow-sm hover:border-sky-300 transition-all space-y-2">
+                              <div className="flex items-start sm:items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+                                  <h4 className="text-xs sm:text-sm font-bold text-slate-900 break-words leading-snug sm:truncate">
                                     Day {day.day}: {day.title.replace(/^Day\s*\d+\s*[:\-]\s*/i, "")}
                                   </h4>
                                   {day.destination && (
-                                    <span className="text-[11px] font-semibold text-teal-800 bg-teal-50 px-2 py-0.5 rounded-md shrink-0 border border-teal-200/60">
+                                    <span className="text-[10px] sm:text-[11px] font-semibold text-teal-800 bg-teal-50 px-2 py-0.5 rounded-md shrink-0 border border-teal-200/60 max-w-full truncate">
                                       {day.destination}
                                     </span>
                                   )}
-                                </div>
-                                <div className="flex items-center gap-1.5 shrink-0">
                                   {day.meals && (
-                                    <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200/90 text-[10px] font-semibold">
+                                    <span className="sm:hidden px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200/90 text-[10px] font-semibold">
+                                      Meals: {day.meals}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                                  {day.meals && (
+                                    <span className="hidden sm:inline-block px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200/90 text-[10px] font-semibold">
                                       Meals: {day.meals}
                                     </span>
                                   )}
@@ -2801,8 +2805,9 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                                     variant="ghost"
                                     size="icon"
                                     onClick={() => handleEditDay(idx)}
-                                    className="h-7 w-7 text-slate-500 hover:text-teal-700 hover:bg-teal-50"
+                                    className="h-7 w-7 text-slate-500 hover:text-teal-700 hover:bg-teal-50 shrink-0"
                                     title="Edit Day"
+                                    aria-label={`Edit Day ${day.day}`}
                                   >
                                     <Edit2 className="w-3.5 h-3.5" />
                                   </Button>
@@ -2811,23 +2816,24 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                                     variant="ghost"
                                     size="icon"
                                     onClick={() => handleRemoveDay(idx)}
-                                    className="h-7 w-7 text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                                    className="h-7 w-7 text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0"
                                     title="Remove Day"
+                                    aria-label={`Remove Day ${day.day}`}
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
                                   </Button>
                                 </div>
                               </div>
 
-                              <div className="flex items-start justify-between gap-3">
+                              <div className="flex items-start justify-between gap-2.5 sm:gap-3">
                                 <div className="flex-1 min-w-0 space-y-1.5">
-                                  <p className="text-xs text-slate-600 leading-relaxed line-clamp-2">
+                                  <p className="text-xs text-slate-600 leading-relaxed line-clamp-3 sm:line-clamp-2 break-words">
                                     {day.description}
                                   </p>
                                 </div>
 
                                 {day.images?.[0] && (
-                                  <div className="w-24 h-16 sm:w-28 sm:h-20 shrink-0 rounded-lg overflow-hidden border border-slate-200 shadow-2xs">
+                                  <div className="w-20 h-14 sm:w-28 sm:h-20 shrink-0 rounded-lg overflow-hidden border border-slate-200 shadow-2xs">
                                     <img
                                       src={day.images[0]}
                                       alt={day.title}
@@ -2945,7 +2951,7 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                       <select
                         value={selectedSavedHotelId}
                         onChange={(e) => handleSelectSavedHotel(e.target.value)}
-                        className="w-full h-10 rounded-lg border border-teal-300 bg-white px-3 text-xs font-medium text-slate-800 shadow-2xs focus:ring-2 focus:ring-teal-500 focus:outline-hidden"
+                        className="w-full min-w-0 max-w-full h-10 rounded-lg border border-teal-300 bg-white px-3 text-xs font-medium text-slate-800 shadow-2xs focus:ring-2 focus:ring-teal-500 focus:outline-hidden"
                       >
                         <option value="">-- Choose Hotel from Library --</option>
                         <option value="manual">Enter Manually (Custom Hotel)</option>
@@ -3008,7 +3014,7 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                             </span>
                           )}
                         </div>
-                        <div className="flex gap-2">
+                        <div className="flex flex-col sm:flex-row gap-2">
                           {matchedHotelRooms.length > 0 && (
                             <select
                               value={matchedHotelRooms.includes(hotelForm.roomCategory) ? hotelForm.roomCategory : ""}
@@ -3017,7 +3023,7 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                                   setHotelForm({ ...hotelForm, roomCategory: e.target.value });
                                 }
                               }}
-                              className="h-10 rounded-lg border border-slate-200 bg-teal-50/50 px-2.5 text-xs font-semibold text-teal-900 max-w-[150px] sm:max-w-[170px] shrink-0"
+                              className="h-10 rounded-lg border border-slate-200 bg-teal-50/50 px-2.5 text-xs font-semibold text-teal-900 w-full sm:max-w-[170px] shrink-0 min-w-0"
                             >
                               <option value="">Select Room...</option>
                               {matchedHotelRooms.map((rm, idx) => (
@@ -3063,7 +3069,7 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                             {HOTEL_MEAL_PLAN_OPTIONS.length} plans available
                           </span>
                         </div>
-                        <div className="flex gap-2">
+                        <div className="flex flex-col sm:flex-row gap-2">
                           <select
                             value={
                               HOTEL_MEAL_PLAN_OPTIONS.find(
@@ -3081,7 +3087,7 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                                 setHotelForm({ ...hotelForm, mealPlan: e.target.value });
                               }
                             }}
-                            className="h-10 rounded-lg border border-slate-200 bg-teal-50/50 px-2.5 text-xs font-semibold text-teal-900 max-w-[150px] sm:max-w-[170px] shrink-0"
+                            className="h-10 rounded-lg border border-slate-200 bg-teal-50/50 px-2.5 text-xs font-semibold text-teal-900 w-full sm:max-w-[170px] shrink-0 min-w-0"
                           >
                             <option value="">Select Plan...</option>
                             {HOTEL_MEAL_PLAN_OPTIONS.map((mp, idx) => (
@@ -3212,8 +3218,8 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-3">
-                            <div className="space-y-1 w-28">
+                          <div className="grid grid-cols-2 sm:flex sm:items-center gap-3">
+                            <div className="space-y-1 w-full sm:w-28">
                               <Label className="text-[10px] font-bold text-amber-900 uppercase">Extra Bed(s)</Label>
                               <Input
                                 type="number"
@@ -3223,7 +3229,7 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                                 className="h-8 text-xs font-bold bg-white border-amber-300 text-amber-950 focus:border-amber-500"
                               />
                             </div>
-                            <div className="space-y-1 w-36">
+                            <div className="space-y-1 w-full sm:w-36">
                               <Label className="text-[10px] font-bold text-amber-900 uppercase">Bed Rate / Day (₹)</Label>
                               <Input
                                 type="number"
@@ -3238,7 +3244,7 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                               <button
                                 type="button"
                                 onClick={() => handleHotelExtraBedChange(0)}
-                                className="p-1 text-slate-400 hover:text-rose-600 mt-4"
+                                className="p-1 text-slate-400 hover:text-rose-600 mt-4 justify-self-start"
                                 title="Remove Extra Bed"
                               >
                                 <X className="w-4 h-4" />
@@ -3290,11 +3296,11 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                           );
                         })()}
 
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex flex-wrap items-center justify-between sm:justify-start gap-2 shrink-0">
                           <Label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
                             Hotel Total Cost (₹):
                           </Label>
-                          <div className="relative w-36">
+                          <div className="relative w-32 sm:w-36">
                             <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-bold text-teal-700">₹</span>
                             <Input
                               type="number"
@@ -4001,14 +4007,14 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                       <p className="text-xs text-slate-400 italic py-1">No sightseeing or activities added yet.</p>
                     ) : (
                       sightseeings.map((s, idx) => (
-                        <div key={idx} className="flex items-center justify-between p-3 rounded-lg border border-slate-100 bg-slate-50 text-xs">
-                          <div>
-                            <p className="font-bold text-slate-800">{s.title}</p>
-                            <p className="text-slate-400">
+                        <div key={idx} className="flex items-center justify-between gap-2 p-3 rounded-lg border border-slate-100 bg-slate-50 text-xs">
+                          <div className="min-w-0 flex-1">
+                            <p className="font-bold text-slate-800 break-words">{s.title}</p>
+                            <p className="text-slate-400 break-words">
                               {[s.city, s.pax ? `${s.pax} Pax` : null, s.notes || "Included"].filter(Boolean).join(" · ")}
                             </p>
                           </div>
-                          <div className="flex items-center gap-3">
+                          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
                             <span className="font-bold text-teal-800">₹{(s.price || 0).toLocaleString("en-IN")}</span>
                             <Button
                               type="button"
@@ -4112,14 +4118,14 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                       <p className="text-xs text-slate-400 italic py-1">No flights added yet.</p>
                     ) : (
                       flights.map((f, idx) => (
-                        <div key={idx} className="flex items-center justify-between p-3 rounded-lg border border-slate-100 bg-slate-50 text-xs">
-                          <div className="space-y-0.5">
-                            <p className="font-bold text-slate-800">{f.airline || "Flight"} · {f.flightNo}</p>
-                            <p className="text-slate-500 flex items-center gap-1">
+                        <div key={idx} className="flex items-center justify-between gap-2 p-3 rounded-lg border border-slate-100 bg-slate-50 text-xs">
+                          <div className="space-y-0.5 min-w-0 flex-1">
+                            <p className="font-bold text-slate-800 break-words">{f.airline || "Flight"} · {f.flightNo}</p>
+                            <p className="text-slate-500 flex flex-wrap items-center gap-1">
                               {f.departure} <ArrowRight className="w-3 h-3 text-slate-400 shrink-0 inline" /> {f.arrival} · {f.baggage}
                             </p>
                           </div>
-                          <div className="flex items-center gap-3">
+                          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
                             <span className="font-bold text-teal-800">₹{(f.price || 0).toLocaleString("en-IN")}</span>
                             <Button
                               type="button"
@@ -4367,9 +4373,9 @@ Thank you for choosing ${user?.company_name || "us"}!`;
                       otherServices.map((cs, idx) => (
                         <div
                           key={cs.id || idx}
-                          className="flex items-center justify-between p-3 rounded-xl border border-slate-200 bg-white hover:border-teal-200 transition-colors text-xs"
+                          className="flex items-center justify-between gap-2 p-3 rounded-xl border border-slate-200 bg-white hover:border-teal-200 transition-colors text-xs"
                         >
-                          <div className="space-y-1 min-w-0 pr-2">
+                          <div className="space-y-1 min-w-0 flex-1 pr-1">
                             <div className="flex items-center gap-2">
                               {(() => {
                                 const cat = (cs.category || "").toLowerCase();
@@ -4800,7 +4806,7 @@ Thank you for choosing ${user?.company_name || "us"}!`;
               </div>
 
               {/* Total Row */}
-              <div className="pt-3 border-t-2 border-slate-100 flex items-center justify-between gap-4">
+              <div className="pt-3 border-t-2 border-slate-100 flex flex-wrap items-center justify-between gap-3 sm:gap-4">
                 <div>
                   <p className="text-xs uppercase font-bold text-slate-400">Total Quotation Price</p>
                   <p className="text-[11px] text-slate-400">
@@ -4941,7 +4947,7 @@ Thank you for choosing ${user?.company_name || "us"}!`;
               </div>
             </Card>
           </div>
-        </ScrollArea>
+        </div>
 
         {/* --- HIDDEN PDF RENDER ELEMENT (Mounted at 0,0 with fixed 794px / 210mm dimensions to guarantee desktop A4 calculation on mobile) --- */}
         <div

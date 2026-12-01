@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { Sparkles, Check, X } from "lucide-react";
 import {
   DetailedItineraryDay,
@@ -371,13 +371,16 @@ export interface ContentPagePlan {
   };
   transports?: {
     list: ItineraryTransport[];
+    startIndex?: number;
   };
   activities?: {
     list: ItinerarySightseeing[];
+    startIndex?: number;
   };
   inclusionsExclusions?: {
     inclusions: string[];
     exclusions: string[];
+    isContinuation?: boolean;
   };
   policies?: {
     clientNotes?: string;
@@ -1007,6 +1010,387 @@ export function planContentPages({
   return pages;
 }
 
+interface MeasuredLayoutMetrics {
+  usablePage1Px: number;
+  usableSubsequentPx: number;
+  sectionGapPx: number;
+  hotelsHeaderPx: number;
+  hotelCardHeightsPx: number[];
+  hotelGapPx: number;
+  transportsHeaderPx: number;
+  transportRowHeightsPx: number[];
+  activitiesHeaderPx: number;
+  activityRowHeightsPx: number[];
+  daysHeaderPx: number;
+  dayItemHeightsPx: number[];
+  dayGapPx: number;
+  incExcChromePx: number;
+  incItemHeightsPx: number[];
+  excItemHeightsPx: number[];
+  incExcItemGapPx: number;
+  policiesHeightPx: number;
+  paymentHeightPx: number;
+}
+
+function sumSliceHeight(heights: number[], start: number, end: number, gapPx: number): number {
+  if (end <= start) return 0;
+  let total = 0;
+  for (let i = start; i < end; i++) {
+    total += heights[i] || 0;
+    if (i > start) total += gapPx;
+  }
+  return total;
+}
+
+function countItemsFitting(
+  heights: number[],
+  start: number,
+  maxListPx: number,
+  gapPx: number
+): number {
+  let count = 0;
+  let used = 0;
+  for (let i = start; i < heights.length; i++) {
+    const nextH = (heights[i] || 0) + (count > 0 ? gapPx : 0);
+    if (used + nextH <= maxListPx) {
+      used += nextH;
+      count++;
+    } else {
+      break;
+    }
+  }
+  return count;
+}
+
+export function packPagesFromMeasuredHeights({
+  activeDays = [],
+  activeHotels = [],
+  activeTransports = [],
+  activeActivities = [],
+  effectiveInclusions = [],
+  effectiveExclusions = [],
+  hasPaymentDetails = false,
+  clientNotes = "",
+  metrics,
+}: {
+  activeDays: DetailedItineraryDay[];
+  activeHotels: ItineraryHotel[];
+  activeTransports: ItineraryTransport[];
+  activeActivities: ItinerarySightseeing[];
+  effectiveInclusions: string[];
+  effectiveExclusions: string[];
+  hasPaymentDetails: boolean;
+  clientNotes: string;
+  metrics: MeasuredLayoutMetrics;
+}): ContentPagePlan[] {
+  const pages: ContentPagePlan[] = [];
+  let hotelCursor = 0;
+  let nextHotelNight = 1;
+  let transportCursor = 0;
+  let dayCursor = 0;
+  let dayPartIndex = 1;
+  let activityCursor = 0;
+  let incCursor = 0;
+  let excCursor = 0;
+  let policiesPlaced = !clientNotes;
+  let paymentPlaced = !hasPaymentDetails;
+
+  const hasRemaining = () =>
+    hotelCursor < activeHotels.length ||
+    transportCursor < activeTransports.length ||
+    dayCursor < activeDays.length ||
+    activityCursor < activeActivities.length ||
+    incCursor < effectiveInclusions.length ||
+    excCursor < effectiveExclusions.length ||
+    !policiesPlaced ||
+    !paymentPlaced;
+
+  while (hasRemaining()) {
+    const page: ContentPagePlan = {};
+    const isFirstPage = pages.length === 0;
+    let spaceLeft = isFirstPage ? metrics.usablePage1Px : metrics.usableSubsequentPx;
+    const hasSection = () => Object.keys(page).length > 0;
+    const gapNeeded = () => (hasSection() ? metrics.sectionGapPx : 0);
+
+    // 1. HOTELS
+    if (hotelCursor < activeHotels.length) {
+      const gap = gapNeeded();
+      const availForHotels = spaceLeft - gap - metrics.hotelsHeaderPx;
+      const count = countItemsFitting(
+        metrics.hotelCardHeightsPx,
+        hotelCursor,
+        availForHotels,
+        metrics.hotelGapPx
+      );
+      if (count > 0) {
+        const list = activeHotels.slice(hotelCursor, hotelCursor + count);
+        const usedH =
+          gap +
+          metrics.hotelsHeaderPx +
+          sumSliceHeight(metrics.hotelCardHeightsPx, hotelCursor, hotelCursor + count, metrics.hotelGapPx);
+        page.hotels = {
+          list,
+          startNight: nextHotelNight,
+          totalHotels: activeHotels.length,
+        };
+        nextHotelNight += list.reduce((sum, h) => sum + Math.max(1, Number(h.nights) || 1), 0);
+        hotelCursor += count;
+        spaceLeft -= usedH;
+        if (hotelCursor < activeHotels.length) {
+          pages.push(page);
+          continue;
+        }
+      } else if (hasSection()) {
+        pages.push(page);
+        continue;
+      }
+    }
+
+    // 2. TRANSPORTS
+    if (transportCursor < activeTransports.length) {
+      const gap = gapNeeded();
+      const availForTransports = spaceLeft - gap - metrics.transportsHeaderPx;
+      const count = countItemsFitting(
+        metrics.transportRowHeightsPx,
+        transportCursor,
+        availForTransports,
+        0
+      );
+      if (count > 0) {
+        const list = activeTransports.slice(transportCursor, transportCursor + count);
+        const usedH =
+          gap +
+          metrics.transportsHeaderPx +
+          sumSliceHeight(metrics.transportRowHeightsPx, transportCursor, transportCursor + count, 0);
+        page.transports = {
+          list,
+          startIndex: transportCursor,
+        };
+        transportCursor += count;
+        spaceLeft -= usedH;
+        if (transportCursor < activeTransports.length) {
+          pages.push(page);
+          continue;
+        }
+      } else if (hasSection()) {
+        pages.push(page);
+        continue;
+      }
+    }
+
+    // 3. ITINERARY DAYS
+    if (dayCursor < activeDays.length) {
+      const gap = gapNeeded();
+      const availForDays = spaceLeft - gap - metrics.daysHeaderPx;
+      const count = countItemsFitting(
+        metrics.dayItemHeightsPx,
+        dayCursor,
+        availForDays,
+        metrics.dayGapPx
+      );
+      if (count > 0) {
+        const list = activeDays.slice(dayCursor, dayCursor + count);
+        const usedH =
+          gap +
+          metrics.daysHeaderPx +
+          sumSliceHeight(metrics.dayItemHeightsPx, dayCursor, dayCursor + count, metrics.dayGapPx);
+        dayCursor += count;
+        const partTitle =
+          dayCursor < activeDays.length || dayPartIndex > 1
+            ? `DETAILED DAY-WISE TOUR ITINERARY (PART ${dayPartIndex++})`
+            : "DETAILED DAY-WISE TOUR ITINERARY";
+        page.days = {
+          list,
+          partTitle,
+        };
+        spaceLeft -= usedH;
+        if (dayCursor < activeDays.length) {
+          pages.push(page);
+          continue;
+        }
+      } else if (hasSection()) {
+        pages.push(page);
+        continue;
+      }
+    }
+
+    // 4. ACTIVITIES / SIGHTSEEING
+    if (activityCursor < activeActivities.length) {
+      const gap = gapNeeded();
+      const availForActs = spaceLeft - gap - metrics.activitiesHeaderPx;
+      const count = countItemsFitting(
+        metrics.activityRowHeightsPx,
+        activityCursor,
+        availForActs,
+        0
+      );
+      if (count > 0) {
+        const list = activeActivities.slice(activityCursor, activityCursor + count);
+        const usedH =
+          gap +
+          metrics.activitiesHeaderPx +
+          sumSliceHeight(metrics.activityRowHeightsPx, activityCursor, activityCursor + count, 0);
+        page.activities = {
+          list,
+          startIndex: activityCursor,
+        };
+        activityCursor += count;
+        spaceLeft -= usedH;
+        if (activityCursor < activeActivities.length) {
+          pages.push(page);
+          continue;
+        }
+      } else if (hasSection()) {
+        pages.push(page);
+        continue;
+      }
+    }
+
+    // 5. INCLUSIONS & EXCLUSIONS
+    if (incCursor < effectiveInclusions.length || excCursor < effectiveExclusions.length) {
+      const gap = gapNeeded();
+      const remIncH = sumSliceHeight(
+        metrics.incItemHeightsPx,
+        incCursor,
+        effectiveInclusions.length,
+        metrics.incExcItemGapPx
+      );
+      const remExcH = sumSliceHeight(
+        metrics.excItemHeightsPx,
+        excCursor,
+        effectiveExclusions.length,
+        metrics.incExcItemGapPx
+      );
+      const fullH = metrics.incExcChromePx + Math.max(remIncH, remExcH, 18);
+
+      if (fullH <= spaceLeft - gap) {
+        page.inclusionsExclusions = {
+          inclusions: effectiveInclusions.slice(incCursor),
+          exclusions: effectiveExclusions.slice(excCursor),
+          isContinuation: incCursor > 0 || excCursor > 0,
+        };
+        incCursor = effectiveInclusions.length;
+        excCursor = effectiveExclusions.length;
+        spaceLeft -= gap + fullH;
+      } else {
+        const availListH = spaceLeft - gap - metrics.incExcChromePx;
+        if (availListH >= 18) {
+          const kInc = countItemsFitting(
+            metrics.incItemHeightsPx,
+            incCursor,
+            availListH,
+            metrics.incExcItemGapPx
+          );
+          const kExc = countItemsFitting(
+            metrics.excItemHeightsPx,
+            excCursor,
+            availListH,
+            metrics.incExcItemGapPx
+          );
+          if (kInc > 0 || kExc > 0) {
+            page.inclusionsExclusions = {
+              inclusions: effectiveInclusions.slice(incCursor, incCursor + kInc),
+              exclusions: effectiveExclusions.slice(excCursor, excCursor + kExc),
+              isContinuation: incCursor > 0 || excCursor > 0,
+            };
+            incCursor += kInc;
+            excCursor += kExc;
+            pages.push(page);
+            continue;
+          }
+        }
+        if (hasSection()) {
+          pages.push(page);
+          continue;
+        }
+      }
+    }
+
+    // 6. POLICIES
+    if (!policiesPlaced) {
+      const gap = gapNeeded();
+      if (metrics.policiesHeightPx <= spaceLeft - gap) {
+        page.policies = {
+          clientNotes,
+          showAccreditations: false,
+        };
+        policiesPlaced = true;
+        spaceLeft -= gap + metrics.policiesHeightPx;
+      } else if (hasSection()) {
+        pages.push(page);
+        continue;
+      }
+    }
+
+    // 7. PAYMENT DETAILS
+    if (!paymentPlaced && hasPaymentDetails) {
+      const gap = gapNeeded();
+      if (metrics.paymentHeightPx <= spaceLeft - gap) {
+        page.payment = {
+          showMilestones: true,
+        };
+        paymentPlaced = true;
+        spaceLeft -= gap + metrics.paymentHeightPx;
+      } else if (hasSection()) {
+        pages.push(page);
+        continue;
+      }
+    }
+
+    // Safeguard: if nothing fit on this page
+    if (!hasSection()) {
+      if (isFirstPage) {
+        // Executive summary alone filled Page 1; start remaining sections on Page 2
+        pages.push(page);
+        continue;
+      }
+      if (hotelCursor < activeHotels.length) {
+        const list = [activeHotels[hotelCursor++]];
+        page.hotels = { list, startNight: nextHotelNight, totalHotels: activeHotels.length };
+        nextHotelNight += Math.max(1, Number(list[0].nights) || 1);
+      } else if (transportCursor < activeTransports.length) {
+        page.transports = { list: [activeTransports[transportCursor]], startIndex: transportCursor };
+        transportCursor++;
+      } else if (dayCursor < activeDays.length) {
+        const list = [activeDays[dayCursor++]];
+        const partTitle =
+          dayCursor < activeDays.length || dayPartIndex > 1
+            ? `DETAILED DAY-WISE TOUR ITINERARY (PART ${dayPartIndex++})`
+            : "DETAILED DAY-WISE TOUR ITINERARY";
+        page.days = { list, partTitle };
+      } else if (activityCursor < activeActivities.length) {
+        page.activities = { list: [activeActivities[activityCursor]], startIndex: activityCursor };
+        activityCursor++;
+      } else if (incCursor < effectiveInclusions.length || excCursor < effectiveExclusions.length) {
+        const nextInc = incCursor < effectiveInclusions.length ? [effectiveInclusions[incCursor++]] : [];
+        const nextExc = excCursor < effectiveExclusions.length ? [effectiveExclusions[excCursor++]] : [];
+        page.inclusionsExclusions = {
+          inclusions: nextInc,
+          exclusions: nextExc,
+          isContinuation: incCursor > 1 || excCursor > 1,
+        };
+      } else if (!policiesPlaced) {
+        page.policies = { clientNotes, showAccreditations: false };
+        policiesPlaced = true;
+      } else if (!paymentPlaced) {
+        page.payment = { showMilestones: true };
+        paymentPlaced = true;
+      }
+    }
+
+    pages.push(page);
+    if (pages.length > 20) break;
+  }
+
+  if (pages.length === 0) {
+    pages.push({
+      policies: { clientNotes, showAccreditations: false },
+    });
+  }
+
+  return pages;
+}
+
 export function ItineraryPdfDocument({ data, user }: ItineraryPdfDocumentProps) {
   const [profileSync, setProfileSync] = useState(0);
 
@@ -1098,7 +1482,7 @@ export function ItineraryPdfDocument({ data, user }: ItineraryPdfDocumentProps) 
   const hasActualGuestPhotos = Boolean(guestPhotos && guestPhotos.length > 0);
 
   // Dynamic intelligent content pages (auto-merges sections when they fit without whitespace voids)
-  const contentPages = useMemo(
+  const fallbackPages = useMemo(
     () =>
       planContentPages({
         activeDays,
@@ -1122,6 +1506,215 @@ export function ItineraryPdfDocument({ data, user }: ItineraryPdfDocumentProps) 
     ]
   );
 
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [repackTick, setRepackTick] = useState(0);
+  const [measuredState, setMeasuredState] = useState<{
+    key: string;
+    pages: ContentPagePlan[];
+  } | null>(null);
+
+  const routeStops = useMemo(() => {
+    if (data.routePlan) {
+      if (Array.isArray(data.routePlan)) return data.routePlan.filter(Boolean);
+      if (typeof data.routePlan === "string" && data.routePlan.trim()) {
+        return data.routePlan.split(/→|->|-->/).map((s) => s.trim()).filter(Boolean);
+      }
+    }
+    return extractRouteFromItinerary(activeDays, activeTransports, destination || tripTitle);
+  }, [data.routePlan, activeDays, activeTransports, destination, tripTitle]);
+
+  const layoutDataKey = useMemo(
+    () =>
+      JSON.stringify({
+        quotationRef,
+        quotationDate,
+        validUntilDate,
+        clientName,
+        tripTitle,
+        destination,
+        duration,
+        guestCount,
+        displayRooms,
+        displayMealPlan,
+        formattedPrice,
+        routeStops,
+        companyName: company.name,
+        companyAddress: company.address,
+        companyPhone: company.phone,
+        companyEmail: company.email,
+        companyWebsite: company.website,
+        companyReg: company.tourismRegNo,
+        hasPaymentDetails,
+        clientNotes,
+        days: activeDays.map((d) => [d.day, d.title, d.description, d.activities, d.images?.[0], d.highlights]),
+        hotels: activeHotels.map((h) => [h.hotelName, h.location, h.nights, h.rooms, h.roomCategory, h.mealPlan, h.amenities, h.imageUrl, h.starRating, h.extraBed]),
+        transports: activeTransports.map((t) => [t.vehicleType, t.date, t.toDate, t.pickupTime, t.route, t.notes, t.inclusions, t.vehiclesCount]),
+        activities: activeActivities.map((a) => [a.title, a.city, a.date, a.pax]),
+        inclusions: effectiveInclusions,
+        exclusions: effectiveExclusions,
+      }),
+    [
+      quotationRef,
+      quotationDate,
+      validUntilDate,
+      clientName,
+      tripTitle,
+      destination,
+      duration,
+      guestCount,
+      displayRooms,
+      displayMealPlan,
+      formattedPrice,
+      routeStops,
+      company.name,
+      company.address,
+      company.phone,
+      company.email,
+      company.website,
+      company.tourismRegNo,
+      hasPaymentDetails,
+      clientNotes,
+      activeDays,
+      activeHotels,
+      activeTransports,
+      activeActivities,
+      effectiveInclusions,
+      effectiveExclusions,
+    ]
+  );
+
+  const contentPages =
+    measuredState && measuredState.key === layoutDataKey
+      ? measuredState.pages
+      : fallbackPages;
+
+  // Re-measure when images (e.g., ReviewsBanner or logo) load asynchronously
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const handleImageSettled = () => {
+      setRepackTick((t) => t + 1);
+    };
+    root.addEventListener("load", handleImageSettled, true);
+    return () => {
+      root.removeEventListener("load", handleImageSettled, true);
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const firstPage = root.querySelector<HTMLElement>("[data-pdf-page]");
+    const execEl = root.querySelector<HTMLElement>('[data-pdf-block="exec"]');
+    // Skip in JSDOM / headless test environments where layout heights are 0
+    if (!firstPage || !execEl || firstPage.offsetHeight === 0 || execEl.offsetHeight === 0) {
+      return;
+    }
+
+    const pageHeightPx = firstPage.offsetHeight;
+    const TOP_PADDING_PX = 20; // p-5
+    const BOTTOM_BORDER_RESERVE_PX = 64; // 52px footer+border+disclaimer + 12px clean margin above border line
+    const SECTION_GAP_PX = 10; // space-y-2.5
+
+    const usableSubsequentPx = Math.max(200, pageHeightPx - TOP_PADDING_PX - BOTTOM_BORDER_RESERVE_PX);
+    const usablePage1Px = Math.max(80, usableSubsequentPx - execEl.offsetHeight - SECTION_GAP_PX);
+
+    const hotelsHeaderEl = root.querySelector<HTMLElement>('[data-pdf-block="hotels-header"]');
+    const hotelItemEls = Array.from(root.querySelectorAll<HTMLElement>('[data-pdf-block="hotel-item"]'));
+    const transportsTitleEl = root.querySelector<HTMLElement>('[data-pdf-block="transports-title"]');
+    const transportsTheadEl = root.querySelector<HTMLElement>('[data-pdf-block="transports-thead"]');
+    const transportRowEls = Array.from(root.querySelectorAll<HTMLElement>('[data-pdf-block="transport-row"]'));
+    const daysHeaderEl = root.querySelector<HTMLElement>('[data-pdf-block="days-header"]');
+    const dayItemEls = Array.from(root.querySelectorAll<HTMLElement>('[data-pdf-block="day-item"]'));
+    const activitiesTitleEl = root.querySelector<HTMLElement>('[data-pdf-block="activities-title"]');
+    const activitiesTheadEl = root.querySelector<HTMLElement>('[data-pdf-block="activities-thead"]');
+    const activityRowEls = Array.from(root.querySelectorAll<HTMLElement>('[data-pdf-block="activity-row"]'));
+    const incExcWrapEl = root.querySelector<HTMLElement>('[data-pdf-block="incexc-wrap"]');
+    const incListEl = root.querySelector<HTMLElement>('[data-pdf-block="incexc-inc-list"]');
+    const excListEl = root.querySelector<HTMLElement>('[data-pdf-block="incexc-exc-list"]');
+    const incItemEls = Array.from(root.querySelectorAll<HTMLElement>('[data-pdf-block="inc-item"]'));
+    const excItemEls = Array.from(root.querySelectorAll<HTMLElement>('[data-pdf-block="exc-item"]'));
+    const policiesEl = root.querySelector<HTMLElement>('[data-pdf-block="policies"]');
+    const paymentEl = root.querySelector<HTMLElement>('[data-pdf-block="payment"]');
+
+    const incListH = incListEl?.offsetHeight || 0;
+    const excListH = excListEl?.offsetHeight || 0;
+    const incExcChromePx = incExcWrapEl
+      ? Math.max(40, incExcWrapEl.offsetHeight - Math.max(incListH, excListH))
+      : 64;
+
+    const metrics: MeasuredLayoutMetrics = {
+      usablePage1Px,
+      usableSubsequentPx,
+      sectionGapPx: SECTION_GAP_PX,
+      hotelsHeaderPx: hotelsHeaderEl ? hotelsHeaderEl.offsetHeight + 8 : 30,
+      hotelCardHeightsPx: activeHotels.map((_, i) => hotelItemEls[i]?.offsetHeight || 145),
+      hotelGapPx: 6,
+      transportsHeaderPx:
+        (transportsTitleEl?.offsetHeight || 24) + (transportsTheadEl?.offsetHeight || 26) + 10,
+      transportRowHeightsPx: activeTransports.map((_, i) => transportRowEls[i]?.offsetHeight || 36),
+      activitiesHeaderPx:
+        (activitiesTitleEl?.offsetHeight || 24) + (activitiesTheadEl?.offsetHeight || 26) + 10,
+      activityRowHeightsPx: activeActivities.map((_, i) => activityRowEls[i]?.offsetHeight || 28),
+      daysHeaderPx: daysHeaderEl ? daysHeaderEl.offsetHeight + 6 : 30,
+      dayItemHeightsPx: activeDays.map((_, i) => dayItemEls[i]?.offsetHeight || 150),
+      dayGapPx: 8,
+      incExcChromePx,
+      incItemHeightsPx: effectiveInclusions.map((_, i) => incItemEls[i]?.offsetHeight || 18),
+      excItemHeightsPx: effectiveExclusions.map((_, i) => excItemEls[i]?.offsetHeight || 18),
+      incExcItemGapPx: 4,
+      policiesHeightPx: policiesEl?.offsetHeight || 60,
+      paymentHeightPx: paymentEl?.offsetHeight || 520,
+    };
+
+    const nextPages = packPagesFromMeasuredHeights({
+      activeDays,
+      activeHotels,
+      activeTransports,
+      activeActivities,
+      effectiveInclusions,
+      effectiveExclusions,
+      hasPaymentDetails,
+      clientNotes,
+      metrics,
+    });
+
+    const serializePlan = (pagesList: ContentPagePlan[]) =>
+      JSON.stringify(
+        pagesList.map((p) => ({
+          h: p.hotels ? [p.hotels.startNight, p.hotels.list.length] : null,
+          t: p.transports ? [p.transports.startIndex ?? 0, p.transports.list.length] : null,
+          d: p.days ? [p.days.partTitle, p.days.list.map((x) => x.day)] : null,
+          a: p.activities ? [p.activities.startIndex ?? 0, p.activities.list.length] : null,
+          ie: p.inclusionsExclusions
+            ? [p.inclusionsExclusions.inclusions.length, p.inclusionsExclusions.exclusions.length, Boolean(p.inclusionsExclusions.isContinuation)]
+            : null,
+          pol: Boolean(p.policies),
+          pay: Boolean(p.payment),
+        }))
+      );
+
+    if (
+      !measuredState ||
+      measuredState.key !== layoutDataKey ||
+      serializePlan(measuredState.pages) !== serializePlan(nextPages)
+    ) {
+      setMeasuredState({ key: layoutDataKey, pages: nextPages });
+    }
+  }, [
+    layoutDataKey,
+    repackTick,
+    activeDays,
+    activeHotels,
+    activeTransports,
+    activeActivities,
+    effectiveInclusions,
+    effectiveExclusions,
+    hasPaymentDetails,
+    clientNotes,
+    measuredState,
+  ]);
+
   // Total pages: Page 1 (Summary + Days 1-3) + Subsequent Content Pages + Guest Photos (if any)
   const firstPagePlan = contentPages[0] || {};
   const totalPages = Math.max(1, contentPages.length) + (hasActualGuestPhotos ? 1 : 0);
@@ -1137,28 +1730,18 @@ export function ItineraryPdfDocument({ data, user }: ItineraryPdfDocumentProps) 
         .join(" ")
     : "Valued Traveler";
 
-  const routeStops = useMemo(() => {
-    if (data.routePlan) {
-      if (Array.isArray(data.routePlan)) return data.routePlan.filter(Boolean);
-      if (typeof data.routePlan === "string" && data.routePlan.trim()) {
-        return data.routePlan.split(/→|->|-->/).map((s) => s.trim()).filter(Boolean);
-      }
-    }
-    return extractRouteFromItinerary(activeDays, activeTransports, destination || tripTitle);
-  }, [data.routePlan, activeDays, activeTransports, destination, tripTitle]);
-
   const activeTheme = resolvePdfTheme(data.colorTheme || data.selectedTheme || data.theme);
 
   return (
     <PdfThemeContext.Provider value={activeTheme}>
-      <div className="font-sans text-slate-800 antialiased selection:bg-teal-500 selection:text-white bg-slate-100 flex flex-col items-center">
+      <div ref={rootRef} className="font-sans text-slate-800 antialiased selection:bg-teal-500 selection:text-white bg-slate-100 flex flex-col items-center">
         {/* ========================================================================= */}
         {/* PAGE 1: EXECUTIVE SUMMARY + ITINERARY (MATCHING USER SCREENSHOT)          */}
         {/* ========================================================================= */}
         <div data-pdf-page className={PAGE}>
-          <div className="p-5 pb-[20mm] space-y-2.5">
+          <div className="p-5 pb-[16mm] space-y-2.5">
             {/* --- 1. COMPANY DETAIL & EXECUTIVE SUMMARY CARD --- */}
-            <div className="rounded-2xl border border-slate-300/90 bg-white p-4 shadow-xs space-y-2.5">
+            <div data-pdf-block="exec" className="rounded-2xl border border-slate-300/90 bg-white p-4 shadow-xs space-y-2.5">
               {/* Top Row: Company Info + Quotation Info */}
               <div className="flex items-start justify-between gap-4">
                 <div className="flex items-start gap-3 min-w-0">
@@ -1332,7 +1915,10 @@ export function ItineraryPdfDocument({ data, user }: ItineraryPdfDocumentProps) 
 
           {/* --- 3. TRANSPORTATION & FLEET SPECIFICATIONS --- */}
           {firstPagePlan?.transports && (
-            <TransportsSectionContent transports={firstPagePlan.transports.list} />
+            <TransportsSectionContent
+              transports={firstPagePlan.transports.list}
+              startIndex={firstPagePlan.transports.startIndex}
+            />
           )}
 
           {/* --- 4. DETAILED DAY-WISE TOUR ITINERARY --- */}
@@ -1349,6 +1935,7 @@ export function ItineraryPdfDocument({ data, user }: ItineraryPdfDocumentProps) 
             <ActivitiesSectionContent
               activities={firstPagePlan.activities.list}
               quotationDate={quotationDate}
+              startIndex={firstPagePlan.activities.startIndex}
             />
           )}
 
@@ -1356,6 +1943,7 @@ export function ItineraryPdfDocument({ data, user }: ItineraryPdfDocumentProps) 
             <InclusionsExclusionsContent
               inclusions={firstPagePlan.inclusionsExclusions.inclusions}
               exclusions={firstPagePlan.inclusionsExclusions.exclusions}
+              isContinuation={firstPagePlan.inclusionsExclusions.isContinuation}
             />
           )}
 
@@ -1389,7 +1977,7 @@ export function ItineraryPdfDocument({ data, user }: ItineraryPdfDocumentProps) 
         const pageNum = idx + 2;
         return (
           <div key={idx} data-pdf-page className={PAGE}>
-            <div className="p-5 pb-[20mm] space-y-2.5">
+            <div className="p-5 pb-[16mm] space-y-2.5">
               {page.hotels && (
                 <HotelsSectionContent
                   hotels={page.hotels.list}
@@ -1400,7 +1988,10 @@ export function ItineraryPdfDocument({ data, user }: ItineraryPdfDocumentProps) 
               )}
 
               {page.transports && (
-                <TransportsSectionContent transports={page.transports.list} />
+                <TransportsSectionContent
+                  transports={page.transports.list}
+                  startIndex={page.transports.startIndex}
+                />
               )}
 
               {page.days && (
@@ -1416,6 +2007,7 @@ export function ItineraryPdfDocument({ data, user }: ItineraryPdfDocumentProps) 
                 <ActivitiesSectionContent
                   activities={page.activities.list}
                   quotationDate={quotationDate}
+                  startIndex={page.activities.startIndex}
                 />
               )}
 
@@ -1423,6 +2015,7 @@ export function ItineraryPdfDocument({ data, user }: ItineraryPdfDocumentProps) 
                 <InclusionsExclusionsContent
                   inclusions={page.inclusionsExclusions.inclusions}
                   exclusions={page.inclusionsExclusions.exclusions}
+                  isContinuation={page.inclusionsExclusions.isContinuation}
                 />
               )}
 
@@ -1508,7 +2101,7 @@ function DaysSectionContent({
 
   return (
     <div className="space-y-1.5">
-      <div className="flex items-center gap-2 border-b border-slate-200 pb-1 mb-1">
+      <div data-pdf-block="days-header" className="flex items-center gap-2 border-b border-slate-200 pb-1 mb-1">
         <div className="w-4 h-4 shrink-0" style={{ color: theme.primary }}>
           <svg
             viewBox="0 0 24 24"
@@ -1567,7 +2160,7 @@ function HotelsSectionContent({
 
   return (
     <div className="space-y-1.5 pt-0.5">
-      <div className="flex items-center justify-between border-b border-slate-200 pb-1">
+      <div data-pdf-block="hotels-header" className="flex items-center justify-between border-b border-slate-200 pb-1">
         <div className="flex items-center gap-1.5">
           <div className="w-4 h-4 shrink-0" style={{ color: theme.primary }}>
             <svg
@@ -1615,6 +2208,7 @@ function HotelsSectionContent({
           return (
             <div
               key={hIdx}
+              data-pdf-block="hotel-item"
               className="bg-white rounded-xl border border-slate-200/90 shadow-2xs p-2.5 space-y-1.5"
             >
               <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-0.5">
@@ -1728,8 +2322,10 @@ function HotelsSectionContent({
 
 function TransportsSectionContent({
   transports,
+  startIndex = 0,
 }: {
   transports: ItineraryTransport[];
+  startIndex?: number;
 }) {
   if (!transports || transports.length === 0) return null;
 
@@ -1737,7 +2333,7 @@ function TransportsSectionContent({
 
   return (
     <div className="space-y-1.5 pt-0.5">
-      <div className="flex items-center justify-between border-b border-slate-200 pb-1">
+      <div data-pdf-block="transports-title" className="flex items-center justify-between border-b border-slate-200 pb-1">
         <div className="flex items-center gap-1.5">
           <div className="w-4 h-4 shrink-0" style={{ color: theme.primary }}>
             <svg
@@ -1767,6 +2363,7 @@ function TransportsSectionContent({
 
       <div className="border border-slate-200 rounded-lg overflow-hidden text-xs shadow-2xs">
         <div
+          data-pdf-block="transports-thead"
           className="text-white font-semibold flex px-3 py-1.5 text-[10.5px]"
           style={{ backgroundColor: theme.primary }}
         >
@@ -1785,9 +2382,10 @@ function TransportsSectionContent({
           return (
             <div
               key={idx}
+              data-pdf-block="transport-row"
               className="flex px-3 py-1.5 border-b border-slate-150 last:border-0 bg-white items-start text-[11.5px]"
             >
-              <div className="w-8 text-slate-400 font-medium">{idx + 1}</div>
+              <div className="w-8 text-slate-400 font-medium">{startIndex + idx + 1}</div>
               <div className="w-32 font-bold capitalize text-slate-900 pr-2">
                 {t.vehicleType || "Private AC Vehicle"}
               </div>
@@ -1825,9 +2423,11 @@ function TransportsSectionContent({
 function ActivitiesSectionContent({
   activities,
   quotationDate,
+  startIndex = 0,
 }: {
   activities: ItinerarySightseeing[];
   quotationDate?: string;
+  startIndex?: number;
 }) {
   if (!activities || activities.length === 0) return null;
 
@@ -1835,7 +2435,7 @@ function ActivitiesSectionContent({
 
   return (
     <div className="space-y-1.5 pt-0.5">
-      <div className="flex items-center justify-between border-b border-slate-200 pb-1">
+      <div data-pdf-block="activities-title" className="flex items-center justify-between border-b border-slate-200 pb-1">
         <h3
           className="text-[13px] leading-5 font-bold uppercase tracking-wider"
           style={{ color: theme.primary }}
@@ -1847,6 +2447,7 @@ function ActivitiesSectionContent({
 
       <div className="border border-slate-200 rounded-lg overflow-hidden text-xs shadow-2xs">
         <div
+          data-pdf-block="activities-thead"
           className="text-white font-semibold flex px-3 py-1.5 text-[10.5px]"
           style={{ backgroundColor: theme.primary }}
         >
@@ -1859,9 +2460,10 @@ function ActivitiesSectionContent({
         {activities.map((act, idx) => (
           <div
             key={idx}
+            data-pdf-block="activity-row"
             className="flex px-3 py-1.5 border-b border-slate-150 last:border-0 bg-white items-center text-[11.5px]"
           >
-            <div className="w-8 text-slate-400 font-medium">{idx + 1}</div>
+            <div className="w-8 text-slate-400 font-medium">{startIndex + idx + 1}</div>
             <div className="flex-1 font-bold text-slate-900 capitalize">{act.title}</div>
             <div className="w-36 text-slate-600 capitalize">{act.city || "--"}</div>
             <div className="w-24 text-slate-500">{act.date || quotationDate}</div>
@@ -1876,20 +2478,22 @@ function ActivitiesSectionContent({
 function InclusionsExclusionsContent({
   inclusions,
   exclusions,
+  isContinuation = false,
 }: {
   inclusions: string[];
   exclusions: string[];
+  isContinuation?: boolean;
 }) {
   const theme = usePdfTheme();
 
   return (
-    <div className="space-y-1.5">
+    <div data-pdf-block="incexc-wrap" className="space-y-1.5">
       <div className="flex items-center justify-between border-b border-slate-200 pb-1">
         <h3
           className="text-[13px] leading-5 font-bold uppercase tracking-wider"
           style={{ color: theme.primary }}
         >
-          INCLUSIONS &amp; EXCLUSIONS
+          {isContinuation ? "INCLUSIONS & EXCLUSIONS (CONT.)" : "INCLUSIONS & EXCLUSIONS"}
         </h3>
         <span className="text-[10.5px] text-slate-400 font-medium">Commercial Guidelines</span>
       </div>
@@ -1906,16 +2510,18 @@ function InclusionsExclusionsContent({
             </p>
           </div>
 
-          <ul className="space-y-1 text-[12px] text-slate-700">
+          <ul data-pdf-block="incexc-inc-list" className="space-y-1 text-[12px] text-slate-700">
             {inclusions.length > 0 ? (
               inclusions.map((inc, i) => (
-                <li key={i} className="flex items-start gap-1.5 leading-snug">
+                <li key={i} data-pdf-block="inc-item" className="flex items-start gap-1.5 leading-snug">
                   <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 stroke-[2.5] mt-0.5" />
                   <span className="font-medium text-slate-800">{inc}</span>
                 </li>
               ))
             ) : (
-              <li className="text-[11px] text-slate-400 italic">No specific inclusions added</li>
+              <li className="text-[11px] text-slate-400 italic">
+                {isContinuation ? "Listed on previous page" : "No specific inclusions added"}
+              </li>
             )}
           </ul>
         </div>
@@ -1931,16 +2537,18 @@ function InclusionsExclusionsContent({
             </p>
           </div>
 
-          <ul className="space-y-1 text-[12px] text-slate-700">
+          <ul data-pdf-block="incexc-exc-list" className="space-y-1 text-[12px] text-slate-700">
             {exclusions.length > 0 ? (
               exclusions.map((exc, i) => (
-                <li key={i} className="flex items-start gap-1.5 leading-snug">
+                <li key={i} data-pdf-block="exc-item" className="flex items-start gap-1.5 leading-snug">
                   <X className="w-3.5 h-3.5 text-rose-500 shrink-0 stroke-[2.5] mt-0.5" />
                   <span className="font-medium text-slate-800">{exc}</span>
                 </li>
               ))
             ) : (
-              <li className="text-[11px] text-slate-400 italic">No specific exclusions added</li>
+              <li className="text-[11px] text-slate-400 italic">
+                {isContinuation ? "Listed on previous page" : "No specific exclusions added"}
+              </li>
             )}
           </ul>
         </div>
@@ -1962,7 +2570,7 @@ function PoliciesContent({
   const theme = usePdfTheme();
 
   return (
-    <div className="space-y-2">
+    <div data-pdf-block="policies" className="space-y-2">
       <div className="border border-slate-200 bg-slate-50/50 rounded-xl p-2.5 space-y-1">
         <div>
           <p
@@ -1995,7 +2603,7 @@ function PaymentSectionContent({
   const theme = usePdfTheme();
 
   return (
-    <div className="space-y-2.5">
+    <div data-pdf-block="payment" className="space-y-2.5">
       <div className="flex items-center justify-between border-b border-slate-200 pb-1">
         <h3
           className="text-[13px] leading-5 font-bold uppercase tracking-wider"
@@ -2295,7 +2903,7 @@ function DayTimelineItem({
   const explicitHighlights = day.highlights && day.highlights.length > 0 ? day.highlights.join(", ") : "";
 
   return (
-    <div className="flex items-stretch gap-2.5">
+    <div data-pdf-block="day-item" className="flex items-stretch gap-2.5">
       <div className="flex flex-col items-center shrink-0 w-[28px] pt-0.5">
         <div
           className="w-[28px] h-[28px] text-[13px] font-bold rounded-full text-white flex items-center justify-center shadow-xs shrink-0 ring-2 ring-white"
@@ -2418,6 +3026,7 @@ function QuotationPageFooter({
 
   return (
     <>
+      <div className="absolute bottom-[51px] left-5 right-5 border-t border-slate-300/80 select-none pointer-events-none" />
       <div className="absolute bottom-9 left-0 right-0 text-center text-[9px] text-slate-400 font-normal select-none pointer-events-none">
         This quotation is valid until the date mentioned above. Prices and availability are subject to re-confirmation.
       </div>
